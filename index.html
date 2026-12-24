@@ -7,14 +7,14 @@
     
     <link rel="icon" type="image/svg+xml" href="./mark.svg" />
     <title>AntiSlop — 中文写作与冗余表达检查器</title>
-<meta name="description" content="找出中文里的套话和重复表达，读懂提示，再决定删改还是保留。在中文稿件旁逐条查看空泛、重复和冗余表达的提示。每条建议都有理由，修辞需要的重复可以保留。">
+<meta name="description" content="找出中文里的套话和重复表达，读懂提示，再决定删改还是保留。逐条查看检查结果，导出只含位置和规则说明的 JSON 校对报告，保留原稿隐私。">
 <link rel="canonical" href="https://lttlin.github.io/AntiSlop/">
 <link rel="help" href="https://lttlin.github.io/zh/tools/antislop/">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="lttlin">
 <meta property="og:title" content="AntiSlop — 中文写作与冗余表达检查器">
-<meta property="og:description" content="找出中文里的套话和重复表达，读懂提示，再决定删改还是保留。在中文稿件旁逐条查看空泛、重复和冗余表达的提示。每条建议都有理由，修辞需要的重复可以保留。">
+<meta property="og:description" content="找出中文里的套话和重复表达，读懂提示，再决定删改还是保留。逐条查看检查结果，导出只含位置和规则说明的 JSON 校对报告，保留原稿隐私。">
 <meta property="og:url" content="https://lttlin.github.io/AntiSlop/">
 <meta property="og:image" content="https://lttlin.github.io/share/AntiSlop.png">
 <meta property="og:image:width" content="1200">
@@ -22,12 +22,12 @@
 <meta property="og:image:alt" content="AntiSlop · Chinese writing and redundancy checker">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="AntiSlop — 中文写作与冗余表达检查器">
-<meta name="twitter:description" content="找出中文里的套话和重复表达，读懂提示，再决定删改还是保留。在中文稿件旁逐条查看空泛、重复和冗余表达的提示。每条建议都有理由，修辞需要的重复可以保留。">
+<meta name="twitter:description" content="找出中文里的套话和重复表达，读懂提示，再决定删改还是保留。逐条查看检查结果，导出只含位置和规则说明的 JSON 校对报告，保留原稿隐私。">
 <meta name="twitter:image" content="https://lttlin.github.io/share/AntiSlop.png">
 <meta name="twitter:image:alt" content="AntiSlop · Chinese writing and redundancy checker">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"AntiSlop","url":"https://lttlin.github.io/AntiSlop/","description":"找出中文里的套话和重复表达，读懂提示，再决定删改还是保留。在中文稿件旁逐条查看空泛、重复和冗余表达的提示。每条建议都有理由，修辞需要的重复可以保留。","operatingSystem":"Any","browserRequirements":"JavaScript","applicationCategory":"UtilitiesApplication","screenshot":"https://lttlin.github.io/share/AntiSlop.png","offers":{"@type":"Offer","price":0,"priceCurrency":"USD"},"isAccessibleForFree":true,"license":"https://github.com/lttlin/AntiSlop/blob/main/LICENSE","sameAs":"https://github.com/lttlin/AntiSlop","featureList":"找出中文里的套话和重复表达，读懂提示，再决定删改还是保留。","mainEntityOfPage":"https://lttlin.github.io/zh/tools/antislop/"}</script>
-    <script type="module" crossorigin src="./assets/index-q_r-5z-O.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-D3yjuJ1O.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"AntiSlop","url":"https://lttlin.github.io/AntiSlop/","description":"找出中文里的套话和重复表达，读懂提示，再决定删改还是保留。逐条查看检查结果，导出只含位置和规则说明的 JSON 校对报告，保留原稿隐私。","operatingSystem":"Any","browserRequirements":"JavaScript","applicationCategory":"UtilitiesApplication","screenshot":"https://lttlin.github.io/share/AntiSlop.png","offers":{"@type":"Offer","price":0,"priceCurrency":"USD"},"isAccessibleForFree":true,"license":"https://github.com/lttlin/AntiSlop/blob/main/LICENSE","sameAs":"https://github.com/lttlin/AntiSlop","featureList":"找出中文里的套话和重复表达，读懂提示，再决定删改还是保留。","mainEntityOfPage":"https://lttlin.github.io/zh/tools/antislop/"}</script>
+    <script type="module" crossorigin src="./assets/index-DtZR49LL.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DGj4KFTw.css">
   </head>
   <body>
     <header class="top">
@@ -83,6 +83,7 @@
         <div class="inspector-top">
           <div class="heading">
             <h1>检查建议</h1><span id="count" aria-live="polite">0</span>
+            <button id="open-report" aria-haspopup="dialog" aria-controls="report" title="查看校对报告（不含原文）"><i data-lucide="clipboard-list"></i>校对报告</button>
             <button class="icon" id="settings" aria-label="检查设置" title="检查设置"><i data-lucide="sliders-horizontal"></i></button>
             <button class="icon" id="toggle" aria-label="展开或收起建议" aria-expanded="false"><i data-lucide="chevron-up"></i></button>
           </div>
@@ -91,6 +92,24 @@
         <div id="suggestions"></div>
       </aside>
     </main>
+
+    <dialog id="report" aria-labelledby="report-title" aria-describedby="report-scope">
+      <div class="dialog-heading">
+        <h2 id="report-title">校对报告</h2>
+        <span class="report-privacy"><i data-lucide="shield-check"></i>不含原文</span>
+        <button class="icon close" aria-label="关闭校对报告" autofocus><i data-lucide="x"></i></button>
+      </div>
+      <p id="report-scope"><strong id="report-count"></strong>已排除忽略项，侧栏筛选不影响报告。</p>
+      <div class="report-body">
+        <ol id="report-items"></ol>
+        <button id="report-more" class="more" hidden>查看更多</button>
+        <p id="report-empty" hidden></p>
+      </div>
+      <div class="report-footer">
+        <span>只含位置、分类、规则说明和建议</span>
+        <button id="download-report" class="ink"><i data-lucide="download"></i>下载 JSON 报告</button>
+      </div>
+    </dialog>
 
     <dialog id="preferences" aria-labelledby="settings-title">
       <div class="dialog-heading"><h2 id="settings-title">检查设置</h2><button class="icon close" aria-label="关闭"><i data-lucide="x"></i></button></div>

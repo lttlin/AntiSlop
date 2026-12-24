@@ -97,4 +97,5 @@ export const repeatedSentence = {
     advice: '检查是否需要删除后一处。',
     exception: '对白、回声或刻意反复时可以保留。',
 };
-export const ruleIds = [...patterns, repeatedHead, repeatedFrame, repeatedSentence].map(rule => rule.id);
+export const rules = [...patterns, repeatedHead, repeatedFrame, repeatedSentence];
+export const ruleIds = rules.map(rule => rule.id);

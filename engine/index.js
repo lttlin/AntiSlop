@@ -2,6 +2,7 @@ import { prose } from './prose.js';
 import { patterns, repeatedFrame, repeatedHead, repeatedSentence } from './rules.js';
 export { categories } from './types.js';
 export { ruleIds } from './rules.js';
+export { createReport } from './report.js';
 function emptyRhythm() {
     return { previous: '', frame: '', head: '', run: 0 };
 }
@@ -43,7 +44,8 @@ export function check(source, options = {}) {
         const emit = ({ id, category, reason, advice, exception }, pos, length, replacement) => {
             const from = start + skip + pos;
             const to = from + length;
-            found.push({ id, category, reason, advice, exception, from, to, line, text: source.slice(from, to), replacement });
+            const column = from - start + 1;
+            found.push({ id, category, reason, advice, exception, from, to, line, column, text: source.slice(from, to), replacement });
         };
         for (const rule of enabled) {
             for (const hit of content.matchAll(rule.pattern)) {
