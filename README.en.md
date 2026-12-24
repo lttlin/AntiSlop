@@ -52,6 +52,21 @@ On a shared device, choose “清空草稿和撤销记录” and confirm to turn
 
 The 11 rules use phrase lists, patterns and adjacent sentences, primarily in Simplified Chinese. Lightweight exclusions cover common Markdown headings, block quotes, code, links, front matter and inline quotations. Nested markup, multiline quotations, dialogue, rhetoric and specialist vocabulary can lead to missed or unwanted matches. Review edits in context. Each change rescans the draft.
 
+## Check drafts in a terminal
+
+Run these commands from the repository root. The Chinese checker reads local UTF-8 `.md`, `.markdown` and `.txt` files or standard input, up to 1 MiB per draft. It leaves source files unchanged.
+
+```sh
+node scripts/check.ts examples/bookshop.md
+node scripts/check.ts --json examples/clean.md examples/bookshop.md
+node scripts/check.ts --strict --skip rhythm < examples/clean.md
+```
+
+- Use `--plain` to check Markdown as ordinary prose. Repeat `--skip` to turn off categories listed by `--help`.
+- `--json` writes one JSON object per input. Each record has a one-based `input` number. Issues include rule IDs, categories, reasons, general advice and positions. Reports omit paths, matched text and proposed replacements.
+- Lines and columns start at 1. Offsets `from` and `to` are zero-based with an exclusive end. Columns and offsets count UTF-16 code units after removing a leading UTF-8 BOM.
+- A completed check exits with 0. With `--strict`, suggestions give exit code 1. Argument and input errors take precedence and return 2.
+
 ## Reuse the engine
 
 The TypeScript code under `src/engine` has no runtime dependencies. After `npm run build`, import it as ESM from the repository root or copy the entire `dist/engine/` folder including type declarations.
