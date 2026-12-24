@@ -1,5 +1,7 @@
 # AntiSlop
 
+**[在线试用 ↗](https://lttlin.github.io/AntiSlop/)** · [上手示例](https://lttlin.github.io/zh/tools/antislop/) · [全部工具](https://lttlin.github.io/zh/)
+
 [English](README.en.md) · [示例文稿](examples/bookshop.md) · [MIT](LICENSE)
 
 一款在本机运行的中文写作检查器。写作时，波浪线标出可能值得再读一遍的地方。点开标注，看看为什么会提示，在哪些语境里又值得保留。

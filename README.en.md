@@ -1,5 +1,7 @@
 # AntiSlop
 
+**[Live demo ↗](https://lttlin.github.io/AntiSlop/)** · [Quick guide](https://lttlin.github.io/tools/antislop/) · [All tools](https://lttlin.github.io/)
+
 [中文](README.md) · [Sample draft](examples/bookshop.md) · [MIT](LICENSE)
 
 AntiSlop is a local editor for Chinese prose. Underlines appear as you type. Select a passage to see why it was flagged, a possible edit, and a reason you might keep it. The interface and rules are in Simplified Chinese.
