@@ -1,0 +1,35 @@
+{
+  "name": "antislop",
+  "version": "0.1.0",
+  "description": "本地中文写作检查器 · A local Chinese prose checker",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/engine/index.d.ts",
+      "import": "./dist/engine/index.js"
+    }
+  },
+  "scripts": {
+    "dev": "vite",
+    "check": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts",
+    "build": "npm run check && vite build && tsc -p tsconfig.engine.json",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
+    "lucide": "^1.96.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

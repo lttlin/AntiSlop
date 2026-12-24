@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f7f7f4" />
+    <meta name="description" content="在本地编辑中文 Markdown 稿件，逐条检查空泛开场、冗余表达、空话套话和重复句式。" />
+    <link rel="icon" type="image/svg+xml" href="./mark.svg" />
+    <title>AntiSlop · 中文写作检查</title>
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap nav">
+        <div class="brand"><img src="./mark.svg" alt="" width="39" height="37" />AntiSlop</div>
+        <span class="tagline">中文写作检查</span>
+        <div class="actions">
+          <button id="privacy" class="quiet" aria-label="本地处理与隐私设置" title="本地处理与隐私设置"><i data-lucide="shield-check"></i><span>仅在本机处理</span></button>
+          <span class="divider"></span>
+          <input id="upload" type="file" accept=".md,.markdown,.txt,text/plain,text/markdown" hidden />
+          <button id="import" class="outline" aria-label="导入 Markdown"><i data-lucide="upload"></i>导入</button>
+          <button id="export" class="ink" aria-label="导出 Markdown"><i data-lucide="download"></i><span>导出<span class="long"> Markdown</span></span></button>
+        </div>
+      </div>
+    </header>
+
+    <main class="wrap workspace">
+      <section class="paper" aria-label="写作区">
+        <div class="toolbar">
+          <div class="dropdown file">
+            <button id="filename" aria-expanded="false" aria-controls="files">
+              <i data-lucide="file-text"></i><span></span><i data-lucide="chevron-down"></i>
+            </button>
+            <div class="menu" id="files" hidden>
+              <button id="new"><i data-lucide="file-plus-2"></i>新建文稿</button>
+              <button id="rename"><i data-lucide="pencil"></i>重命名</button>
+              <button id="sample"><i data-lucide="book-open"></i>打开示例</button>
+            </div>
+          </div>
+          <div class="tools">
+            <button class="icon" id="undo" aria-label="撤销" title="撤销 (⌘/Ctrl Z)" disabled><i data-lucide="undo-2"></i></button>
+            <button class="icon" id="redo" aria-label="重做" title="重做 (⌘/Ctrl Shift Z)" disabled><i data-lucide="redo-2"></i></button>
+            <span class="divider"></span>
+            <div class="dropdown">
+              <button class="icon" id="text-style" aria-label="排版设置" title="排版设置" aria-expanded="false" aria-controls="typography">Aa</button>
+              <div class="menu" id="typography" hidden>
+                <label>字体<select id="font"><option value="serif">宋体</option><option value="sans">黑体</option></select></label>
+                <label>字号<select id="size"><option>16</option><option selected>18</option><option>20</option><option>22</option></select></label>
+              </div>
+            </div>
+            <button class="icon" id="copy" aria-label="复制全文" title="复制全文"><i data-lucide="copy"></i></button>
+            <button class="icon" id="expand" aria-label="专注写作" title="专注写作"><i data-lucide="maximize"></i></button>
+          </div>
+        </div>
+        <div id="editor"></div>
+        <footer class="status">
+          <span id="stats"></span>
+          <span id="saved"><i data-lucide="circle-check"></i><span></span></span>
+        </footer>
+      </section>
+
+      <aside aria-label="检查建议" id="inspector">
+        <div class="inspector-top">
+          <div class="heading">
+            <h1>检查建议</h1><span id="count" aria-live="polite">0</span>
+            <button class="icon" id="settings" aria-label="检查设置" title="检查设置"><i data-lucide="sliders-horizontal"></i></button>
+            <button class="icon" id="toggle" aria-label="展开或收起建议" aria-expanded="false"><i data-lucide="chevron-up"></i></button>
+          </div>
+          <div class="filters" id="filters" aria-label="按类型筛选"></div>
+        </div>
+        <div id="suggestions"></div>
+      </aside>
+    </main>
+
+    <dialog id="preferences" aria-labelledby="settings-title">
+      <div class="dialog-heading"><h2 id="settings-title">检查设置</h2><button class="icon close" aria-label="关闭"><i data-lucide="x"></i></button></div>
+      <p>选择要标注的表达。所有建议都由本地规则生成，不判断文章的作者或来源。</p>
+      <div id="rules"></div>
+      <button id="reset-ignored" class="outline"></button>
+    </dialog>
+
+    <dialog id="local" aria-labelledby="local-title">
+      <div class="dialog-heading"><h2 id="local-title">本地处理与隐私</h2><button class="icon close" aria-label="关闭"><i data-lucide="x"></i></button></div>
+      <p>检查在浏览器内完成，不上传文稿，也不请求远程模型。导入只读取文件副本，导出会下载新的 Markdown 文件。</p>
+      <label class="switch-row">在此浏览器自动保存<input id="autosave" type="checkbox" role="switch" /></label>
+      <p>只保留最后一份文稿和忽略记录。关闭会清除本地副本，当前页可继续编辑。共用设备上请关闭自动保存。</p>
+    </dialog>
+
+    <dialog id="edit-dialog" aria-labelledby="edit-title">
+      <form id="edit-form">
+        <div class="dialog-heading"><h2 id="edit-title"></h2><button type="button" class="icon close" aria-label="关闭"><i data-lucide="x"></i></button></div>
+        <p id="context"></p>
+        <label id="edit-label" for="value"></label>
+        <input id="value" autocomplete="off" />
+        <div class="confirm"><button type="button" class="outline close">取消</button><button class="ink" type="submit">确定</button></div>
+      </form>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,85 @@
+# AntiSlop
+
+[English](README.en.md) · [示例文稿](examples/bookshop.md) · [MIT](LICENSE)
+
+一款在本机运行的中文写作检查器。写作时，波浪线标出可能值得再读一遍的地方。点开标注，看看为什么会提示，在哪些语境里又值得保留。
+
+比如，“又再次”可以精简为“再次”。但回忆里连续三句“我记得”，也许正是作者想留下的节奏。AntiSlop 只提示语言现象，不推断作者身份或 AI 生成概率。
+
+![AntiSlop 编辑器，左侧为街角的旧书店样稿，右侧为五条可展开的建议](docs/editor.png)
+
+## 启动
+
+需要 Node.js 22.18 及以上版本和 npm。推荐 Node.js 24。在仓库根目录执行
+
+```sh
+npm ci
+npm run dev
+```
+
+浏览器打开 [http://127.0.0.1:4313](http://127.0.0.1:4313)。服务仅绑定本机，端口被占用时会退出。首次安装需要联网获取依赖，写作和检查无需账号、密钥或外部服务。
+
+## 先试一段
+
+1. 首次打开会载入[《街角的旧书店》](examples/bookshop.md)。点正文的波浪线或右侧建议，查看原因、建议和保留例外。窄屏下点底部的“检查建议”。
+2. 点“删除此处”精简开头，或点铅笔自己改写。需要补充事实的提示只提供手动改写。忽略只影响当前这一处。
+3. 点分类名筛选，再点一次取消。检查设置可以停用某一类，或恢复已忽略的建议。专注写作会临时隐藏标记和面板。
+4. 从左上角的文件名菜单新建、重命名或重开示例。导入支持不超过 1 MiB 的 UTF-8 `.md`、`.markdown` 和 `.txt`。导出下载新的 `.md` 文件，不覆盖源文件。编辑器将换行统一为 LF，导出不带 BOM。
+
+| 操作 | macOS | Windows / Linux |
+| --- | --- | --- |
+| 撤销编辑、忽略或换稿 | ⌘ Z | Ctrl Z |
+| 重做 | ⌘ Shift Z | Ctrl Shift Z |
+| 导出 Markdown | ⌘ S | Ctrl S |
+| 退出专注写作 | Esc | Esc |
+
+## 本地数据
+
+检查在浏览器内完成。应用不上传正文，不加载远程字体，不收集使用记录。默认用当前站点的 `localStorage` 保存**最后一份**文稿、文件名、忽略记录和规则开关。此副本未加密，使用同一浏览器配置的人可能看到它。
+
+点顶部盾牌可关闭自动保存并移除本地副本。当前标签页仍可继续编辑。撤销历史只在本次页面会话中可用，刷新或关闭页面后丢失。更换稿件、清除站点数据或在多标签页编辑前，请先导出重要内容。
+
+## 规则与边界
+
+| 类型 | 样例 | 判断依据 |
+| --- | --- | --- |
+| 空泛开场 | 众所周知，门朝北开。 | 只看行首或列表项开头，保留后面的陈述 |
+| 冗余表达 | 大约十二分钟左右 | 估算标志重复，可改成“大约十二分钟” |
+| 空话套话 | 取得了显著成效 | 请作者补充可核实的变化 |
+| 重复句式 | 这里有猫。这里有狗。这里有一匹马。 | 连续句首、相邻关联结构和整句重复 |
+
+11 条规则使用词表、正则和相邻句比较，主要覆盖简体中文。Markdown 处理会跳过常见标题、引用块、代码、链接、文档头和行内引语。它没有完整解析嵌套标记、跨行引号或语义，可能误报和漏报。特别是口语、排比、专业术语，需要作者判断。超长文稿每次编辑都会重新扫描。
+
+### 单独使用规则引擎
+
+`src/engine` 不依赖浏览器、编辑器或第三方库。运行 `npm run build` 后，可在仓库根目录用 Node.js ESM 引入，也可直接复用 `dist/engine/` 目录及其类型声明。
+
+```js
+import { check, applyEdit } from 'antislop'
+
+const text = '🐈 我又再次走进书店。'
+const [hit] = check(text, { disabled: ['vague'] })
+console.log(hit.text, hit.from, hit.to) // 又再次 4 7
+console.log(applyEdit(text, hit)) // 🐈 我再次走进书店。
+```
+
+- `check(text, { markdown: true, disabled: [] })` 按原文顺序返回互不重叠的提示。可禁用 `opening`、`redundant`、`vague`、`rhythm`。`markdown: false` 取消 Markdown 过滤，仍保护行内引语。
+- `from` 和 `to` 是原字符串的 UTF-16 半开区间，可直接传给 `slice`。`line` 从 1 开始。相同起点优先保留较长匹配。
+- `replacement` 为空字符串表示建议删除，缺省表示需要手动改写。`applyEdit(text, hit, edit)` 会校验目标文字。每次改写后请重新检查。
+
+## 开发与验证
+
+```sh
+npm test
+npm run check
+npm run build
+npm run preview
+```
+
+开发与预览使用相同端口，启动预览前请先停止开发服务。构建会输出静态应用和 ESM 引擎至 `dist/`。测试覆盖正反语料、Unicode 位置、Markdown 例外、重叠提示和编辑历史。浏览器复测步骤见[交互检查表](docs/checks.md)。
+
+新增规则时，请在 [rules.ts](src/engine/rules.ts) 写明原因、建议和例外，并在 [engine.test.ts](tests/engine.test.ts) 增加至少一对正反样例。可用[《雨停以后》](examples/clean.md) 检查误报。
+
+边写边标注的交互灵感来自 [Slop Sans](https://github.com/context-dot-dev/slopsans)。中文规则、文案和样稿均为本项目独立编写。编辑器使用 CodeMirror，图标使用 Lucide。
+
+[MIT 许可证](LICENSE) © AntiSlop contributors

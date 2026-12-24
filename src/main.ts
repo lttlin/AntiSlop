@@ -1,0 +1,294 @@
+import { defaultKeymap, historyKeymap, redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
+import { EditorView, keymap, placeholder, type ViewUpdate } from '@codemirror/view'
+import sample from '../examples/bookshop.md?raw'
+import { categories, type Category, type Issue } from './engine/index.ts'
+import {
+  changeFile, createState, editInfo, ignore, replace, review,
+  setActive, setDisabled, setFilter, type Draft,
+} from './review.ts'
+import { loadDraft, markdownName, persist } from './storage.ts'
+import {
+  button, byId, dialog, dot, expandIcon, input, names, notify, openPrompt, renderSuggestions,
+} from './ui.ts'
+import './style.css'
+
+const original = { name: '街角的旧书店.md', content: sample, ignored: [], disabled: [] }
+const local = loadDraft()
+const draft = local.draft ?? original
+const mobile = matchMedia('(max-width: 830px)')
+const status = byId('saved').querySelector('span')!
+const sidebar = byId('inspector')
+let autosave = local.enabled
+let timer = 0
+
+function drawer(open: boolean) {
+  sidebar.classList.toggle('open', open)
+  button('toggle').ariaExpanded = String(open)
+  if (open) requestAnimationFrame(() => {
+    focusIssue()
+    sidebar.querySelector('.expanded')?.scrollIntoView({ block: 'nearest' })
+  })
+}
+
+function serialize(): Draft {
+  const { info, disabled } = view.state.field(review)
+  return { ...info, disabled, content: view.state.sliceDoc() }
+}
+
+function save() {
+  clearTimeout(timer)
+  timer = 0
+  const ok = persist(autosave ? serialize() : null)
+  status.textContent = ok ? (autosave ? '已保存到本机' : '自动保存已关闭') :
+    (autosave ? '保存失败，请导出' : '无法清除，请检查浏览器设置')
+  byId('saved').classList.toggle('warning', !ok)
+}
+
+function queueSave() {
+  if (!autosave) return
+  status.textContent = '正在保存…'
+  clearTimeout(timer)
+  timer = window.setTimeout(save, 260)
+}
+
+function focusIssue() {
+  const issue = view.state.field(review).active
+  if (issue) view.dispatch({ effects: EditorView.scrollIntoView(issue.from, { y: 'nearest', yMargin: 70 }) })
+}
+
+function changed(message: string) {
+  focusIssue()
+  notify(message, () => undo(view))
+}
+
+const actions = {
+  activate(issue: Issue | null) {
+    const { filter } = view.state.field(review)
+    const effects = [setActive.of(issue?.from ?? null)]
+    if (filter && issue && issue.category !== filter) {
+      view.dispatch({ effects: [setFilter.of(null), ...effects] })
+    } else {
+      view.dispatch({ effects })
+    }
+    focusIssue()
+  },
+  filter(category: Category | null) {
+    view.dispatch({ effects: [setFilter.of(category), setActive.of(0)] })
+    focusIssue()
+  },
+  accept(issue: Issue) {
+    view.dispatch(replace(view.state, issue, issue.replacement!))
+    changed(issue.replacement ? '已替换' : '已删除')
+  },
+  ignore(issue: Issue) {
+    view.dispatch(ignore(view.state, issue))
+    changed('已忽略这一处')
+  },
+  edit(issue: Issue) {
+    openPrompt('手动改写', issue.advice, '替换内容（留空即可删除）', issue.text, value => {
+      if (value === issue.text) return
+      view.dispatch(replace(view.state, issue, value))
+      changed(value ? '已修改' : '已删除')
+    })
+  },
+}
+
+function refresh(update?: ViewUpdate) {
+  const state = update?.state ?? view.state
+  const result = state.field(review)
+  const previous = update?.startState.field(review)
+  if (previous === result) return
+  if (update?.docChanged || result.info !== previous?.info || result.disabled !== previous.disabled) {
+    byId('toast').hidden = true
+    if (update) queueSave()
+  }
+  const label = button('filename').querySelector('span')!
+  label.textContent = label.title = result.info.name
+  byId('stats').textContent = result.characters + ' 字　·　' + result.paragraphs + ' 段'
+  button('undo').disabled = !undoDepth(state)
+  button('redo').disabled = !redoDepth(state)
+  const reveal = !update?.docChanged || update.transactions.some(tr =>
+    tr.isUserEvent('input.replace') || tr.isUserEvent('undo') || tr.isUserEvent('redo'))
+  renderSuggestions(state, actions, reveal)
+}
+
+const view = new EditorView({
+  state: createState(draft, [
+    EditorView.lineWrapping,
+    EditorView.contentAttributes.of({
+      'aria-label': 'Markdown 正文', lang: 'zh-CN', spellcheck: 'false',
+      autocorrect: 'off', autocapitalize: 'off', translate: 'no',
+    }),
+    placeholder('在这里写作，或粘贴一段中文…'),
+    keymap.of([...historyKeymap, ...defaultKeymap]),
+    EditorView.updateListener.of(refresh),
+    EditorView.domEventHandlers({
+      click(event, editor) {
+        if (!editor.state.selection.main.empty || document.body.classList.contains('focused')) return
+        const mark = (event.target as HTMLElement).closest<HTMLElement>('[data-offset]')
+        const hit = editor.state.field(review).issues.find(item => item.from === Number(mark?.dataset.offset))
+        drawer(!!hit && mobile.matches)
+        if (hit) {
+          if (mobile.matches) editor.contentDOM.blur()
+          actions.activate(hit)
+        }
+      },
+    }),
+  ]),
+  parent: byId('editor'),
+})
+
+status.textContent = autosave ? (local.draft ? '已保存到本机' : '示例文稿') : '自动保存已关闭'
+if (local.warning) notify(local.warning)
+refresh()
+window.addEventListener('pagehide', () => { if (timer) save() })
+document.addEventListener('visibilitychange', () => { if (document.hidden && timer) save() })
+input('autosave').checked = autosave
+input('autosave').onchange = () => {
+  autosave = input('autosave').checked
+  save()
+}
+
+function openDocument(content: string, name: string) {
+  view.dispatch(changeFile(content, name, view.state.doc.length))
+  drawer(false)
+  view.focus()
+  notify('已打开 ' + name, () => undo(view))
+}
+
+button('new').onclick = () => openDocument('', '未命名.md')
+button('sample').onclick = () => openDocument(original.content, original.name)
+button('rename').onclick = () => {
+  const { info } = view.state.field(review)
+  openPrompt('重命名', '导出时将使用这个文件名。', '文件名', info.name.slice(0, -3), value => {
+    const name = markdownName(value)
+    if (name !== info.name) view.dispatch(editInfo({ ...info, name }))
+  })
+}
+button('import').onclick = () => input('upload').click()
+input('upload').onchange = async () => {
+  const file = input('upload').files?.[0]
+  input('upload').value = ''
+  if (!file) return
+  if (file.size > 1024 * 1024) return notify('请选择 1 MiB 以内的 Markdown 或文本文件')
+  if (!/\.(md|markdown|txt)$/i.test(file.name)) return notify('仅支持 .md、.markdown 和 .txt 文件')
+  try {
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
+    if (text.includes('\0')) throw new Error()
+    openDocument(text, markdownName(file.name))
+  } catch {
+    notify('无法读取，请选择 UTF-8 编码的文本')
+  }
+}
+
+function download() {
+  const { content, name } = serialize()
+  const url = URL.createObjectURL(new Blob([content], { type: 'text/markdown;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 5000)
+}
+button('export').onclick = download
+button('undo').onclick = () => undo(view)
+button('redo').onclick = () => redo(view)
+button('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(view.state.sliceDoc())
+    notify('已复制全文')
+  } catch {
+    view.focus()
+    view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } })
+    notify('未获得剪贴板权限，已全选，请用 ⌘/Ctrl C 复制')
+  }
+}
+
+function toggleFocus() {
+  const full = document.body.classList.toggle('focused')
+  expandIcon(full)
+  drawer(false)
+  view.requestMeasure()
+  view.focus()
+}
+button('expand').onclick = toggleFocus
+button('toggle').onclick = () => drawer(!sidebar.classList.contains('open'))
+sidebar.querySelector('.heading')!.addEventListener('click', event => {
+  if (mobile.matches && !(event.target as HTMLElement).closest('button')) button('toggle').click()
+})
+
+for (const key of ['font', 'size']) {
+  byId(key).onchange = () => {
+    byId('editor').classList.toggle('sans', input('font').value === 'sans')
+    byId('editor').style.setProperty('--size', input('size').value + 'px')
+    view.requestMeasure()
+  }
+}
+
+const closeMenus = () => {
+  for (const menu of document.querySelectorAll<HTMLElement>('.menu')) {
+    menu.hidden = true
+    menu.previousElementSibling!.ariaExpanded = 'false'
+  }
+}
+document.addEventListener('click', event => {
+  const target = event.target as HTMLElement
+  if (target.closest('.menu label')) return
+  const trigger = target.closest<HTMLButtonElement>('.dropdown > button')
+  const open = trigger?.ariaExpanded === 'false'
+  closeMenus()
+  if (trigger && open) {
+    trigger.ariaExpanded = 'true'
+    byId(trigger.getAttribute('aria-controls')!).hidden = false
+  }
+})
+document.addEventListener('keydown', event => {
+  if (document.querySelector('dialog[open]') || event.isComposing) return
+  if (event.key === 'Escape') {
+    closeMenus()
+    drawer(false)
+    if (document.body.classList.contains('focused')) toggleFocus()
+  }
+  if (!(event.metaKey || event.ctrlKey) || event.altKey || event.defaultPrevented) return
+  const key = event.key.toLowerCase()
+  if (key === 's') {
+    event.preventDefault()
+    download()
+  } else if (!view.hasFocus && (key === 'z' || key === 'y')) {
+    event.preventDefault()
+    if (event.shiftKey || key === 'y') redo(view)
+    else undo(view)
+  }
+})
+
+button('privacy').onclick = () => dialog('local').showModal()
+document.querySelectorAll<HTMLButtonElement>('.close').forEach(el => {
+  el.onclick = () => el.closest('dialog')!.close()
+})
+for (const name of names) {
+  const row = document.createElement('label')
+  row.className = 'switch-row ' + name
+  const check = document.createElement('input')
+  check.type = 'checkbox'
+  check.role = 'switch'
+  check.checked = !draft.disabled.includes(name)
+  check.onchange = () => {
+    const { disabled } = view.state.field(review)
+    view.dispatch({ effects: setDisabled.of(check.checked ? disabled.filter(c => c !== name) : [...disabled, name]) })
+  }
+  row.append(dot(), categories[name], check)
+  byId('rules').append(row)
+}
+
+button('settings').onclick = () => {
+  const count = view.state.field(review).info.ignored.length
+  button('reset-ignored').disabled = !count
+  button('reset-ignored').textContent = count ? '恢复已忽略的 ' + count + ' 处' : '暂无已忽略的建议'
+  dialog('preferences').showModal()
+}
+button('reset-ignored').onclick = () => {
+  const { info } = view.state.field(review)
+  view.dispatch(editInfo({ ...info, ignored: [] }))
+  dialog('preferences').close()
+  changed('已恢复忽略记录')
+}

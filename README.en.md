@@ -1,0 +1,85 @@
+# AntiSlop
+
+[中文](README.md) · [Sample draft](examples/bookshop.md) · [MIT](LICENSE)
+
+AntiSlop is a local editor for Chinese prose. Underlines appear as you type. Select a passage to see why it was flagged, a possible edit, and a reason you might keep it. The interface and rules are in Simplified Chinese.
+
+For example, 又再次 can often be shortened to 再次. Three consecutive sentences starting with 我记得 (“I remember”) might be a deliberate refrain. You choose what to keep. The checker makes no claim about authorship or AI generation.
+
+![The Chinese editor with the sample bookshop essay and five suggestions](docs/editor.png)
+
+## Run locally
+
+Use Node.js 22.18 or later with npm. Node.js 24 is recommended. From the repository root, run
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [http://127.0.0.1:4313](http://127.0.0.1:4313). The server binds to loopback only and exits if the port is occupied. Initial installation needs access to the package registry. Writing and checking require no remote service, account, or API key.
+
+## Try the editor
+
+1. Start with [the bookshop essay](examples/bookshop.md). Click an underline or suggestion. On a narrow screen, tap 检查建议 at the bottom. Expand 什么情况下可以保留？ to see an exception.
+2. Use 删除此处 to delete an opener, the pencil to rewrite a passage, or 忽略 to dismiss just one occurrence. Suggestions requiring facts leave the wording to you.
+3. Click a category to filter and click again to reset. The sliders button opens rule settings, including restoring ignored matches. Focus mode hides the inspector and underlines.
+4. Open the filename menu to start a draft, rename it, or reload the sample. Import accepts UTF-8 `.md`, `.markdown` and `.txt` files up to 1 MiB. Export downloads a new `.md` file with LF line endings and no BOM. It leaves the original file untouched.
+
+| Action | macOS | Windows / Linux |
+| --- | --- | --- |
+| Undo an edit, dismissal, or file change | ⌘ Z | Ctrl Z |
+| Redo | ⌘ Shift Z | Ctrl Shift Z |
+| Export Markdown | ⌘ S | Ctrl S |
+| Leave focus mode | Esc | Esc |
+
+## Data on this device
+
+The browser runs the checks locally. The app does not upload drafts, load remote fonts, or collect analytics. By default, the site's `localStorage` holds **one current draft**, its name, dismissed matches, and rule settings. This copy is unencrypted and visible to other people using the same browser profile.
+
+Use the shield button to disable autosave and remove the saved copy. The current tab stays editable. Undo history lasts until reload or close. Export important work before switching documents, clearing site data, or editing in multiple tabs.
+
+## What gets flagged
+
+| Category | Example | What to consider |
+| --- | --- | --- |
+| 空泛开场 · Generic opening | 众所周知，门朝北开。 | Start with the statement instead of assuming agreement. |
+| 冗余表达 · Redundancy | 大约十二分钟左右 | Keep just one approximation marker. |
+| 空话套话 · Vague claim | 取得了显著成效 | State a measurable change if the facts support it. |
+| 重复句式 · Repetition | 这里有猫。这里有狗。这里有一匹马。 | Consider varying repeated sentence openings. |
+
+The 11 rules use phrase lists, patterns and adjacent sentences, primarily in Simplified Chinese. Lightweight exclusions cover common Markdown headings, block quotes, code, links, front matter and inline quotations. Nested markup, multiline quotations, dialogue, rhetoric and specialist vocabulary can lead to missed or unwanted matches. Review edits in context. Each change rescans the draft.
+
+## Reuse the engine
+
+The TypeScript code under `src/engine` has no runtime dependencies. After `npm run build`, import it as ESM from the repository root or copy the entire `dist/engine/` folder including type declarations.
+
+```js
+import { check, applyEdit } from 'antislop'
+
+const text = '🐈 我又再次走进书店。'
+const [hit] = check(text, { disabled: ['vague'] })
+console.log(hit.text, hit.from, hit.to) // 又再次 4 7
+console.log(applyEdit(text, hit)) // 🐈 我再次走进书店。
+```
+
+- `check(text, { markdown: true, disabled: [] })` returns non-overlapping issues in source order. Disable any of `opening`, `redundant`, `vague` and `rhythm`. Setting `markdown: false` keeps inline quotation protection.
+- `from` and `to` are UTF-16 offsets suitable for `slice(from, to)`, with an exclusive end. `line` is one-based. At equal starts the longer match wins.
+- An empty `replacement` means deletion. An undefined value requests a manual edit. `applyEdit(text, hit, edit)` verifies the target text. Recheck after each edit.
+
+## Develop and verify
+
+```sh
+npm test
+npm run check
+npm run build
+npm run preview
+```
+
+Stop the dev server before previewing on the same port. The build writes the static app and standalone ESM engine to `dist/`. Tests cover both positive and negative examples, Unicode offsets, Markdown exclusions, overlaps and edit history. See the [browser checklist](docs/checks.md).
+
+To contribute a rule, add its reason, advice and exception in [rules.ts](src/engine/rules.ts). Include an expected match and a counterexample in [engine.test.ts](tests/engine.test.ts). Use [the second sample](examples/clean.md) as a false-positive check.
+
+[Slop Sans](https://github.com/context-dot-dev/slopsans) inspired the inline feedback. The Chinese rules, copy and examples were written independently for this project. The editor uses CodeMirror and Lucide icons.
+
+[MIT](LICENSE) © AntiSlop contributors
