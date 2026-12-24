@@ -37,7 +37,9 @@ Open [http://127.0.0.1:4313](http://127.0.0.1:4313). The server binds to loopbac
 
 The browser runs the checks locally. The app does not upload drafts, load remote fonts, or collect analytics. By default, the site's `localStorage` holds **one current draft**, its name, dismissed matches, and rule settings. This copy is unencrypted and visible to other people using the same browser profile.
 
-Use the shield button to disable autosave and remove the saved copy. The current tab stays editable. Undo history lasts until reload or close. Export important work before switching documents, clearing site data, or editing in multiple tabs.
+Use the shield button to disable autosave and remove the saved copy. Other tabs on the same origin and browser profile pause autosave too. Each tab needs an explicit opt-in to resume. Open tabs share one draft, so export important text first.
+
+On a shared device, choose “清空草稿和撤销记录” and confirm to turn off autosave, remove the saved copy and clear the current tab’s filename, document, dismissals and undo history. Other open pages, the clipboard and exported files are unaffected. If the browser blocks storage access, check the warning and clear site data yourself.
 
 ## What gets flagged
 

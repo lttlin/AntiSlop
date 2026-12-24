@@ -82,7 +82,13 @@
       <div class="dialog-heading"><h2 id="local-title">本地处理与隐私</h2><button class="icon close" aria-label="关闭"><i data-lucide="x"></i></button></div>
       <p>检查在浏览器内完成，不上传文稿，也不请求远程模型。导入只读取文件副本，导出会下载新的 Markdown 文件。</p>
       <label class="switch-row">在此浏览器自动保存<input id="autosave" type="checkbox" role="switch" /></label>
-      <p>只保留最后一份文稿和忽略记录。关闭会清除本地副本，当前页可继续编辑。共用设备上请关闭自动保存。</p>
+      <p>只保留最后一份文稿和忽略记录。关闭后会移除本机副本，同一站点的其他标签页也会暂停自动保存，仍可继续编辑。</p>
+      <button id="end-session" class="outline">清空草稿和撤销记录…</button>
+    </dialog>
+    <dialog id="confirm-clear" aria-labelledby="clear-title" aria-describedby="clear-note">
+      <div class="dialog-heading"><h2 id="clear-title">清空草稿并关闭自动保存？</h2></div>
+      <p id="clear-note">会删除此浏览器保存的草稿，并清空本页正文、文件名、忽略记录和撤销历史。此操作无法撤销。其他已打开的页面、剪贴板和导出的文件仍保留原内容。</p>
+      <div class="confirm"><button class="outline close" autofocus>取消</button><button class="ink" id="clear-draft">确认清空</button></div>
     </dialog>
 
     <dialog id="edit-dialog" aria-labelledby="edit-title">

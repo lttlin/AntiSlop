@@ -16,3 +16,15 @@ Run `npm run build` and `npm run preview`. Open the [preview](http://127.0.0.1:4
 | 修改并刷新，关闭自动保存再刷新 / Reload with and without autosave | 默认恢复稿件，关闭后只保留关闭偏好 / The draft survives by default, only the opt-out flag remains when disabled |
 | 缩到 390 × 844 / Small viewport | 底部建议面板展开后原文标注可见 / Current passage stays in view with the drawer open |
 | 检查生产页面网络与控制台 / Inspect production traffic | 只有本地静态请求，编辑没有外部请求或控制台错误 / Local assets only, no external requests or console errors |
+
+## 跨标签页隐私回归 / Multi-tab privacy checks
+
+在独立测试会话中运行以下命令。只操作本地预览和测试草稿，检查跨页关闭保存、清空确认、撤销、恢复与窄屏布局。
+
+Use a fresh session with the local preview running. This checks opt-out across tabs, confirmation, undo, reload and narrow screens using only test drafts.
+
+~~~sh
+npx --yes --package @playwright/cli@0.1.27 playwright-cli --session antislop4313 open http://127.0.0.1:4313/
+npx --yes --package @playwright/cli@0.1.27 playwright-cli --session antislop4313 run-code --filename=tests/privacy.js
+npx --yes --package @playwright/cli@0.1.27 playwright-cli --session antislop4313 close
+~~~

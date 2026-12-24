@@ -227,6 +227,7 @@ dialog::backdrop { background: #2527204a }
 dialog p { line-height: 1.8; color: #62635e; margin: 14px 0; font-size: 14px }
 .switch-row { display: flex; align-items: center; padding: 15px 0; border-top: 1px solid var(--line); gap: 8px; cursor: pointer }
 .switch-row input { margin: 0 0 0 auto; accent-color: var(--accent); height: 18px; width: 18px; cursor: pointer }
+#end-session { width: 100%; color: #a73629 }
 #reset-ignored { width: 100%; margin-top: 10px }
 #value { width: 100%; margin: 10px 0 18px; padding: 10px; border: 1px solid #cfcfcb; border-radius: 6px }
 .confirm { display: flex; gap: 10px; justify-content: flex-end }

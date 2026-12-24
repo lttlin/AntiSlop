@@ -6,7 +6,7 @@ import {
   changeFile, createState, editInfo, ignore, replace, review,
   setActive, setDisabled, setFilter, type Draft,
 } from './review.ts'
-import { loadDraft, markdownName, persist } from './storage.ts'
+import { autosaveOffKey, loadDraft, markdownName, persist } from './storage.ts'
 import {
   button, byId, dialog, dot, expandIcon, input, names, notify, openPrompt, renderSuggestions,
 } from './ui.ts'
@@ -14,12 +14,12 @@ import './style.css'
 
 const original = { name: '街角的旧书店.md', content: sample, ignored: [], disabled: [] }
 const local = loadDraft()
-const draft = local.draft ?? original
 const mobile = matchMedia('(max-width: 830px)')
 const status = byId('saved').querySelector('span')!
 const sidebar = byId('inspector')
 let autosave = local.enabled
 let timer = 0
+let importRevision = 0
 
 function drawer(open: boolean) {
   sidebar.classList.toggle('open', open)
@@ -35,13 +35,23 @@ function serialize(): Draft {
   return { ...info, disabled, content: view.state.sliceDoc() }
 }
 
-function save() {
+function stopSaving() {
   clearTimeout(timer)
   timer = 0
-  const ok = persist(autosave ? serialize() : null)
-  status.textContent = ok ? (autosave ? '已保存到本机' : '自动保存已关闭') :
-    (autosave ? '保存失败，请导出' : '无法清除，请检查浏览器设置')
-  byId('saved').classList.toggle('warning', !ok)
+  autosave = input('autosave').checked = false
+  status.textContent = '自动保存已关闭'
+  byId('saved').classList.remove('warning')
+}
+
+function save(explicitOptIn = false) {
+  clearTimeout(timer)
+  timer = 0
+  const result = persist(autosave ? serialize() : null, explicitOptIn)
+  if (result === 'off') stopSaving()
+  if (result === 'saved') status.textContent = '已保存到本机'
+  if (result === 'error') status.textContent = autosave ? '保存失败，请导出' : '无法清除，请检查浏览器设置'
+  byId('saved').classList.toggle('warning', result === 'error')
+  return result
 }
 
 function queueSave() {
@@ -112,8 +122,8 @@ function refresh(update?: ViewUpdate) {
   renderSuggestions(state, actions, reveal)
 }
 
-const view = new EditorView({
-  state: createState(draft, [
+function editorState(draft: Draft) {
+  return createState(draft, [
     EditorView.lineWrapping,
     EditorView.contentAttributes.of({
       'aria-label': 'Markdown 正文', lang: 'zh-CN', spellcheck: 'false',
@@ -134,11 +144,16 @@ const view = new EditorView({
         }
       },
     }),
-  ]),
+  ])
+}
+
+const view = new EditorView({
+  state: editorState(local.draft ?? original),
   parent: byId('editor'),
 })
 
 status.textContent = autosave ? (local.draft ? '已保存到本机' : '示例文稿') : '自动保存已关闭'
+delete local.draft
 if (local.warning) notify(local.warning)
 refresh()
 window.addEventListener('pagehide', () => { if (timer) save() })
@@ -146,10 +161,14 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && tim
 input('autosave').checked = autosave
 input('autosave').onchange = () => {
   autosave = input('autosave').checked
-  save()
+  save(autosave)
 }
+window.addEventListener('storage', event => {
+  if (event.key === null || (event.key === autosaveOffKey && event.newValue)) stopSaving()
+})
 
 function openDocument(content: string, name: string) {
+  importRevision++
   view.dispatch(changeFile(content, name, view.state.doc.length))
   drawer(false)
   view.focus()
@@ -170,14 +189,16 @@ input('upload').onchange = async () => {
   const file = input('upload').files?.[0]
   input('upload').value = ''
   if (!file) return
+  const revision = ++importRevision
   if (file.size > 1024 * 1024) return notify('请选择 1 MiB 以内的 Markdown 或文本文件')
   if (!/\.(md|markdown|txt)$/i.test(file.name)) return notify('仅支持 .md、.markdown 和 .txt 文件')
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
+    if (revision !== importRevision) return
     if (text.includes('\0')) throw new Error()
     openDocument(text, markdownName(file.name))
   } catch {
-    notify('无法读取，请选择 UTF-8 编码的文本')
+    if (revision === importRevision) notify('无法读取，请选择 UTF-8 编码的文本')
   }
 }
 
@@ -262,6 +283,26 @@ document.addEventListener('keydown', event => {
 })
 
 button('privacy').onclick = () => dialog('local').showModal()
+button('end-session').onclick = () => {
+  dialog('confirm-clear').showModal()
+}
+button('clear-draft').onclick = () => {
+  importRevision++
+  stopSaving()
+  const result = save()
+  const { disabled } = view.state.field(review)
+  // Replacing the state also discards undo entries from earlier documents.
+  view.setState(editorState({ name: '未命名.md', content: '', ignored: [], disabled }))
+  byId('edit-form').onsubmit = null
+  input('value').value = ''
+  byId('context').textContent = ''
+  drawer(false)
+  refresh()
+  dialog('confirm-clear').close()
+  dialog('local').close()
+  notify(result === 'off' ? '已清空本页和本机草稿，自动保存已关闭' : '已清空本页，本机副本清除失败，请检查浏览器设置')
+  view.focus()
+}
 document.querySelectorAll<HTMLButtonElement>('.close').forEach(el => {
   el.onclick = () => el.closest('dialog')!.close()
 })
@@ -271,7 +312,7 @@ for (const name of names) {
   const check = document.createElement('input')
   check.type = 'checkbox'
   check.role = 'switch'
-  check.checked = !draft.disabled.includes(name)
+  check.checked = !view.state.field(review).disabled.includes(name)
   check.onchange = () => {
     const { disabled } = view.state.field(review)
     view.dispatch({ effects: setDisabled.of(check.checked ? disabled.filter(c => c !== name) : [...disabled, name]) })
