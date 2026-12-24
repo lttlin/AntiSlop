@@ -1,7 +1,7 @@
 import { createReadStream } from 'node:fs'
 import { lstat } from 'node:fs/promises'
 import { parseArgs } from 'node:util'
-import { categories, check, type Category, type CheckOptions } from '../src/engine/index.ts'
+import { categories, check, createReport, type Category } from '../src/engine/index.ts'
 
 const help = [
   '用法  node scripts/check.ts [选项] [文件.md ...]',
@@ -49,19 +49,6 @@ async function read(file: string) {
   }
 }
 
-// Only emit rule information and locations. Both matched text and proposed edits can
-// contain a writer's words. The engine returns the issues in source order.
-function report(source: string, options: CheckOptions) {
-  let cursor = 0, start = 0
-  return check(source, options).map(({ id, category, reason, advice, line, from, to }) => {
-    while (cursor < from) {
-      if (source[cursor] === '\n' || source[cursor] === '\r') start = cursor + 1
-      cursor++
-    }
-    return { id, category, line, column: from - start + 1, from, to, reason, advice }
-  })
-}
-
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -93,8 +80,10 @@ async function main() {
       status = 2
       continue
     }
-    const issues = report(result.text, { markdown: !values.plain, disabled: disabled as Category[] })
-    if (values.json) console.log(JSON.stringify({ input, issues }))
+    const matches = check(result.text, { markdown: !values.plain, disabled: disabled as Category[] })
+    const report = createReport(matches, input)
+    const { issues } = report
+    if (values.json) console.log(JSON.stringify(report))
     else {
       console.log('第 ' + input + ' 份输入，共 ' + issues.length + ' 条建议。')
       for (const issue of issues) {

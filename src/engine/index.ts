@@ -5,6 +5,7 @@ import type { CheckOptions, Issue, Rule } from './types.ts'
 export { categories } from './types.ts'
 export type { Category, CheckOptions, Issue, Rule } from './types.ts'
 export { ruleIds } from './rules.ts'
+export { createReport, type Report } from './report.ts'
 
 type Emit = (rule: Rule, offset: number, length: number, replacement?: string) => void
 
@@ -48,7 +49,8 @@ export function check(source: string, options: CheckOptions = {}): Issue[] {
     const emit: Emit = ({ id, category, reason, advice, exception }, pos, length, replacement) => {
       const from = start + skip + pos
       const to = from + length
-      found.push({ id, category, reason, advice, exception, from, to, line, text: source.slice(from, to), replacement })
+      const column = from - start + 1
+      found.push({ id, category, reason, advice, exception, from, to, line, column, text: source.slice(from, to), replacement })
     }
     for (const rule of enabled) {
       for (const hit of content.matchAll(rule.pattern)) {

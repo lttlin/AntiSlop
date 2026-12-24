@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { check, createReport } from '../src/engine/index.ts'
 
 function run(args: string[], input: string | Buffer = '') {
   return spawnSync(process.execPath, ['scripts/check.ts', ...args], {
@@ -34,6 +35,33 @@ test('Markdown exceptions, plain text and rule filters use the same engine', () 
   const filtered = run(['--plain', '--strict', '--skip', 'opening', '--skip', 'redundant'], source)
   assert.equal(filtered.status, 0)
   assert.match(filtered.stdout, /0 条建议/)
+})
+
+test('CLI and engine share a fixed report schema, even for matches that copy user data', () => {
+  const sentence = '样本代号 MOCK-DUP-83。'
+  const draft = '# MOCK-TITLE\r\n\r\n🪁我等了大约839461分钟左右。\r- 众所周知，门朝北。\n' + sentence.repeat(2)
+  const matches = check(draft)
+  assert.equal(matches[0].replacement, '大约839461分钟')
+  assert.equal(matches[2].text, sentence)
+  const report = createReport(matches)
+  assert.deepEqual(report.issues.map(i => [i.id, i.line, i.column]), [
+    ['approximation', 3, 6], ['preface', 4, 3], ['same-sentence', 5, sentence.length + 1],
+  ])
+  const result = run(['--json'], draft)
+  assert.equal(result.status, 0)
+  assert.equal(result.stdout, JSON.stringify(report) + '\n')
+  assert.doesNotMatch(result.stdout, /MOCK|839461|众所周知|代号/)
+  for (const row of report.issues) {
+    assert.deepEqual(Object.keys(row), ['id', 'category', 'line', 'column', 'from', 'to', 'reason', 'advice'])
+  }
+  // Neither new fields nor a future personalized explanation may escape via JSON.
+  const annotated = matches.map(match => ({
+    ...match, reason: sentence, advice: sentence, exception: sentence, filename: 'MOCK-NAME.md',
+  }))
+  assert.deepEqual(createReport(annotated), report)
+  assert.throws(() => createReport([{ ...matches[0], id: sentence }]), /位置无效/)
+  assert.throws(() => createReport([{ ...matches[0], column: NaN }]), /位置无效/)
+  assert.throws(() => createReport(matches, 0), /序号无效/)
 })
 
 test('one record per input, anonymous ordering and error status precedence', () => {

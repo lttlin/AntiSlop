@@ -1,9 +1,9 @@
 import {
-  BookOpen, Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, Copy,
+  ArrowUpRight, BookOpen, Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, ClipboardList, Copy,
   Download, FilePlus2, FileText, Lightbulb, Maximize, Minimize, Pencil, Redo2,
   ShieldCheck, SlidersHorizontal, Undo2, Upload, X, createElement, createIcons,
 } from 'lucide'
-import { categories, type Category, type Issue } from './engine/index.ts'
+import { categories, type Category, type Issue, type Report } from './engine/index.ts'
 import type { EditorState } from '@codemirror/state'
 import { review } from './review.ts'
 
@@ -13,7 +13,7 @@ export const button = (id: string) => byId<HTMLButtonElement>(id)
 export const input = (id: string) => byId<HTMLInputElement>(id)
 export const dialog = (id: string) => byId<HTMLDialogElement>(id)
 
-createIcons({ icons: { BookOpen, ChevronDown, ChevronUp, CircleCheck, Copy, Download, FilePlus2,
+createIcons({ icons: { BookOpen, ChevronDown, ChevronUp, CircleCheck, ClipboardList, Copy, Download, FilePlus2,
   FileText, Maximize, Pencil, Redo2, ShieldCheck, SlidersHorizontal, Undo2, Upload, X } })
 
 export function expandIcon(full: boolean) {
@@ -36,6 +36,55 @@ function action(className: string, label: string, callback: () => void) {
 }
 
 export function dot() { return element('span', 'dot') }
+
+// The preview and the download share a snapshot with no draft text.
+export function showReport(
+  report: Report, allDisabled: boolean, locate: (from: number) => void, download: (report: Report) => void,
+) {
+  const modal = dialog('report')
+  const list = byId('report-items')
+  const empty = byId('report-empty')
+  const more = button('report-more')
+  const save = button('download-report')
+  const { issues } = report
+  byId('report-count').textContent = '共 ' + issues.length + ' 条建议'
+  empty.textContent = allDisabled ? '所有检查均已关闭。可在检查设置中启用。' : '当前没有待处理的建议。'
+  empty.hidden = issues.length > 0
+
+  // Limit DOM work for long drafts. Download always includes every match.
+  let shown = 0
+  function appendRows() {
+    for (const item of issues.slice(shown, shown + 40)) {
+      const row = element('li', item.category)
+      const kind = element('span', 'kind', categories[item.category])
+      kind.prepend(dot())
+      const position = action('report-position', '第 ' + item.line + ' 行 · 第 ' + item.column + ' 列', () => {
+        modal.close()
+        locate(item.from)
+      })
+      position.title = '返回文稿查看此处'
+      position.append(createElement(ArrowUpRight))
+      row.append(kind, position, element('p', '', item.reason + item.advice))
+      list.append(row)
+      shown++
+    }
+    more.hidden = shown >= issues.length
+  }
+  list.replaceChildren()
+  appendRows()
+  more.onclick = appendRows
+  save.onclick = () => download(report)
+  modal.onclose = () => {
+    if (modal.open) return
+    list.replaceChildren()
+    byId('report-count').textContent = ''
+    empty.textContent = ''
+    more.onclick = save.onclick = null
+    modal.onclose = null
+  }
+  modal.showModal()
+  list.parentElement!.scrollTop = 0
+}
 
 let timeout = 0
 export function notify(text: string, revert?: () => void) {

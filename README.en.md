@@ -32,8 +32,18 @@ Open [http://127.0.0.1:4313](http://127.0.0.1:4313). The server binds to loopbac
 | --- | --- | --- |
 | Undo an edit, dismissal, or file change | ⌘ Z | Ctrl Z |
 | Redo | ⌘ Shift Z | Ctrl Shift Z |
-| Export Markdown | ⌘ S | Ctrl S |
+| Export Markdown, or JSON while previewing a report | ⌘ S | Ctrl S |
 | Leave focus mode | Esc | Esc |
+
+## Preview a report without the draft
+
+Select **校对报告** next to 检查建议. The preview covers the editor and lists locations, categories, reasons and general advice in source order. Select a line and column to return to that match. The report includes every enabled category and skips dismissed occurrences. Sidebar filters only affect browsing.
+
+For example, the sample draft has five suggestions. Filtering the sidebar to 冗余表达 shows two cards but keeps all five in the report. Dismiss one match and reopen the report to see four. Undo restores five.
+
+Select **下载 JSON 报告** to save `antislop-report.json`. The file matches a single CLI `--json` record with `input` set to 1. The preview loads long lists in batches. The download always includes all results, with an empty `issues` array when none remain.
+
+Reports contain numeric locations and fixed rule metadata. They omit draft text, replacements, titles, filenames and paths. Positions use the editor's LF-normalized text and the units described in the CLI section below. Before sharing, consider that positions and rule IDs still reveal match lengths and patterns. The ⌘/Ctrl S shortcut saves only JSON during preview and exports the full draft after you close it.
 
 ## Data on this device
 
@@ -94,6 +104,7 @@ console.log(applyEdit(text, hit)) // 🐈 我再次走进书店。
 - `check(text, { markdown: true, disabled: [] })` returns non-overlapping issues in source order. Disable any of `opening`, `redundant`, `vague` and `rhythm`. Setting `markdown: false` keeps inline quotation protection.
 - `from` and `to` are UTF-16 offsets suitable for `slice(from, to)`, with an exclusive end. `line` is one-based. At equal starts the longer match wins.
 - An empty `replacement` means deletion. An undefined value requests a manual edit. `applyEdit(text, hit, edit)` verifies the target text. Recheck after each edit.
+- Use `createReport(check(text))` for a report without the draft. If some matches were dismissed, pass the remaining issues to `createReport`. Serializing raw `check` results includes matched text.
 
 ## Develop and verify
 

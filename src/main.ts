@@ -1,14 +1,14 @@
 import { defaultKeymap, historyKeymap, redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
 import { EditorView, keymap, placeholder, type ViewUpdate } from '@codemirror/view'
 import sample from '../examples/bookshop.md?raw'
-import { categories, type Category, type Issue } from './engine/index.ts'
+import { categories, createReport, type Category, type Issue } from './engine/index.ts'
 import {
   changeFile, createState, editInfo, ignore, replace, review,
   setActive, setDisabled, setFilter, type Draft,
 } from './review.ts'
 import { autosaveOffKey, loadDraft, markdownName, persist } from './storage.ts'
 import {
-  button, byId, dialog, dot, expandIcon, input, names, notify, openPrompt, renderSuggestions,
+  button, byId, dialog, dot, expandIcon, input, names, notify, openPrompt, renderSuggestions, showReport,
 } from './ui.ts'
 import './style.css'
 
@@ -109,6 +109,8 @@ function refresh(update?: ViewUpdate) {
   const previous = update?.startState.field(review)
   if (previous === result) return
   if (update?.docChanged || result.info !== previous?.info || result.disabled !== previous.disabled) {
+    // A pending file read may finish while the report is open.
+    if (dialog('report').open) dialog('report').close()
     byId('toast').hidden = true
     if (update) queueSave()
   }
@@ -202,16 +204,30 @@ input('upload').onchange = async () => {
   }
 }
 
-function download() {
-  const { content, name } = serialize()
-  const url = URL.createObjectURL(new Blob([content], { type: 'text/markdown;charset=utf-8' }))
+function downloadFile(name: string, content: string, type: string) {
+  const url = URL.createObjectURL(new Blob([content], { type: type + ';charset=utf-8' }))
   const link = document.createElement('a')
   link.href = url
   link.download = name
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 5000)
 }
-button('export').onclick = download
+
+function downloadMarkdown() {
+  const { content, name } = serialize()
+  downloadFile(name, content, 'text/markdown')
+}
+
+button('open-report').onclick = () => {
+  const { issues, disabled } = view.state.field(review)
+  showReport(createReport(issues), disabled.length === names.length, from => {
+    const hit = view.state.field(review).issues.find(issue => issue.from === from)
+    if (!hit) return
+    actions.activate(hit)
+    drawer(mobile.matches)
+  }, report => downloadFile('antislop-report.json', JSON.stringify(report) + '\n', 'application/json'))
+}
+button('export').onclick = downloadMarkdown
 button('undo').onclick = () => undo(view)
 button('redo').onclick = () => redo(view)
 button('copy').onclick = async () => {
@@ -264,17 +280,26 @@ document.addEventListener('click', event => {
   }
 })
 document.addEventListener('keydown', event => {
-  if (document.querySelector('dialog[open]') || event.isComposing) return
+  if (event.isComposing) return
+  const key = event.key.toLowerCase()
+  const shortcut = (event.metaKey || event.ctrlKey) && !event.altKey && !event.defaultPrevented
+  if (document.querySelector('dialog[open]')) {
+    // Saving the whole page from a report could also save the underlying draft.
+    if (shortcut && key === 's' && dialog('report').open) {
+      event.preventDefault()
+      button('download-report').click()
+    }
+    return
+  }
   if (event.key === 'Escape') {
     closeMenus()
     drawer(false)
     if (document.body.classList.contains('focused')) toggleFocus()
   }
-  if (!(event.metaKey || event.ctrlKey) || event.altKey || event.defaultPrevented) return
-  const key = event.key.toLowerCase()
+  if (!shortcut) return
   if (key === 's') {
     event.preventDefault()
-    download()
+    downloadMarkdown()
   } else if (!view.hasFocus && (key === 'z' || key === 'y')) {
     event.preventDefault()
     if (event.shiftKey || key === 'y') redo(view)

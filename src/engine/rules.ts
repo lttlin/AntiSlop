@@ -109,4 +109,5 @@ export const repeatedSentence: Rule = {
   exception: '对白、回声或刻意反复时可以保留。',
 }
 
-export const ruleIds = [...patterns, repeatedHead, repeatedFrame, repeatedSentence].map(rule => rule.id)
+export const rules: readonly Rule[] = [...patterns, repeatedHead, repeatedFrame, repeatedSentence]
+export const ruleIds = rules.map(rule => rule.id)

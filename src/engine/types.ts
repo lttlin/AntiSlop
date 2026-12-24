@@ -20,7 +20,9 @@ export interface Issue extends Rule {
   from: number
   to: number
   text: string
+  /** One-based line and column. Columns count UTF-16 code units. */
   line: number
+  column: number
   /** Empty means delete. Undefined means the author needs to supply an edit. */
   replacement?: string
 }
