@@ -126,7 +126,7 @@ function editorState(draft: Draft) {
   return createState(draft, [
     EditorView.lineWrapping,
     EditorView.contentAttributes.of({
-      'aria-label': 'Markdown 正文', lang: 'zh-CN', spellcheck: 'false',
+      'aria-label': 'Markdown 正文', tabindex: '0', lang: 'zh-CN', spellcheck: 'false',
       autocorrect: 'off', autocapitalize: 'off', translate: 'no',
     }),
     placeholder('在这里写作，或粘贴一段中文…'),

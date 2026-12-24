@@ -14,6 +14,12 @@ async page => {
     await tab.goto(url)
     await tab.locator('.cm-content').waitFor()
   }
+  await page.locator('#expand').press('Tab')
+  check(await page.locator('.cm-content').evaluate(el => el === document.activeElement), 'Editor is outside the tab order')
+  await page.getByRole('button', { name: /仅在本机处理.*隐私设置/ }).press('Enter')
+  await page.locator('#local[open]').waitFor()
+  await page.keyboard.press('Escape')
+  check(await page.locator('#privacy').evaluate(el => el === document.activeElement), 'Privacy dialog lost keyboard focus')
   const saved = () => page.evaluate(() => localStorage.getItem('antislop.draft.v1'))
   const type = async (tab, text) => {
     await tab.locator('.cm-content').click()
