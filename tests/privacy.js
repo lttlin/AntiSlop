@@ -26,6 +26,14 @@ async page => {
     await tab.keyboard.press('ControlOrMeta+a')
     await tab.keyboard.insertText(text)
   }
+  const quoted = '她念道：“白猫又再次出现。\n众所周知，这家书店在街角。”'
+  await type(page, quoted + '我又再次路过。')
+  await page.waitForFunction(() => document.querySelectorAll('.suggestion').length === 1)
+  check(await page.locator('[data-offset]').getAttribute('data-offset') === String(quoted.length + 1), 'Incorrect quote offset')
+  const heading = page.locator('.suggestion .summary')
+  if (await heading.getAttribute('aria-expanded') !== 'true') await heading.click()
+  await page.getByRole('button', { name: '改为“再次”' }).click()
+  check((await page.locator('.cm-line').allTextContents()).join('\n') === quoted + '我再次路过。', 'Edit changed quotation')
   await type(page, '一份测试文稿，众所周知。')
   await page.getByText('已保存到本机', { exact: true }).waitFor()
   check((await saved()).includes('测试文稿'), 'Draft did not persist')

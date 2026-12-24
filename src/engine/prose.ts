@@ -1,15 +1,65 @@
-/** Lightweight, line-oriented Markdown exclusions. No rendering or link resolution. */
-export function* prose(source: string, markdown: boolean) {
+type Line = { body: string, start: number, line: number }
+
+function mask(value: string) {
+  return '\0'.repeat(value.length)
+}
+
+// Pair equal-length backtick runs once so unmatched delimiters cannot
+// repeatedly rescan the rest of a long line. Comments inside code are text.
+function inline(raw: string, comment: boolean) {
+  if (!comment && !raw.includes('`') && !raw.includes('<!--')) return { body: raw, comment }
+  const tokens = [...raw.matchAll(/`+|<!--|-->/g)]
+  const next = new Int32Array(tokens.length).fill(-1)
+  const ends = new Map<number, number>()
+  for (let i = tokens.length - 1; i >= 0; i--) {
+    const token = tokens[i][0]
+    if (token[0] !== '`') continue
+    next[i] = ends.get(token.length) ?? -1
+    ends.set(token.length, i)
+  }
+
+  let at = 0
+  const parts: string[] = []
+  for (let i = 0; i < tokens.length; i++) {
+    const { 0: token, index } = tokens[i]
+    if (comment) {
+      if (token === '-->') {
+        comment = false
+        parts.push(mask(raw.slice(at, index + 3)))
+        at = index + 3
+      }
+    } else if (token === '<!--') {
+      parts.push(raw.slice(at, index))
+      at = index
+      comment = true
+    } else if (next[i] >= 0) {
+      parts.push(raw.slice(at, index))
+      i = next[i]
+      at = tokens[i].index + token.length
+      parts.push(mask(raw.slice(index, at)))
+    }
+  }
+  parts.push(comment ? mask(raw.slice(at)) : raw.slice(at))
+  return { body: parts.join(''), comment }
+}
+
+function* lines(source: string, markdown: boolean): Generator<Line> {
   let fence = ''
   let comment = false
   let frontMatter = markdown && /^\uFEFF?---[ \t]*\r?\n/.test(source)
     && /^(?:---|\.\.\.)[ \t]*\r?$/m.test(source.slice(source.indexOf('\n') + 1))
+  const references = new Set<string>()
+  if (markdown && source.includes(']:')) {
+    for (const match of source.matchAll(/^ {0,3}\[([^\[\]\n\r]{1,999})\]:[ \t]*\S/gm)) {
+      references.add(match[1].trim().toLowerCase())
+    }
+  }
   let line = 0
   for (const chunk of source.matchAll(/[^\r\n]*(?:\r\n?|\n|$)/g)) {
     const start = chunk.index
     const raw = chunk[0].replace(/[\r\n]+$/, '')
     line++
-    if (!raw) continue
+    if (!raw.trim()) continue
     let body = raw
     if (markdown) {
       if (frontMatter) {
@@ -22,33 +72,49 @@ export function* prose(source: string, markdown: boolean) {
         continue
       }
       const open = !comment && raw.match(/^\s*(`{3,}|~{3,})/)
-      if (open) {
+      if (open && (open[1][0] !== '`' || !raw.slice(open[0].length).includes('`'))) {
         fence = open[1]
         continue
       }
-      if (comment || raw.includes('<!--')) {
-        let pos = 0
-        body = ''
-        while (pos < raw.length) {
-          const at = comment ? pos : raw.indexOf('<!--', pos)
-          if (at < 0) { body += raw.slice(pos); break }
-          const end = raw.indexOf('-->', at)
-          comment = end < 0
-          const next = comment ? raw.length : end + 3
-          body += raw.slice(pos, at) + mask(raw.slice(at, next))
-          pos = next
-        }
-      }
+      const marked = inline(raw, comment)
+      body = marked.body
+      comment = marked.comment
       if (/^(?: {4}|\t|\s*(?:>|#{1,6}(?:\s|$)|\[[^\]]+\]:))/.test(body)) continue
-      // Avoid rescanning the entire line at each unmatched opening delimiter.
-      body = body.replace(/(`+)[^`]*?\1|!?\[[^\[\]]*]\([^()\[\]]*\)|<[^<>]*>|https?:\/\/[^\s，。！？]+/g, mask)
+      body = body.replace(/!?\[[^\[\]]*]\((?:[^()\\]|\\.|\([^()]*\))*\)|<[^<>]*>|https?:\/\/[^\s，。！？]+/g, mask)
+      if (references.size) {
+        body = body.replace(/!?\[([^\[\]]+)](?:\[([^\[\]]*)])?/g,
+          (value, label, key) => references.has((key || label).trim().toLowerCase()) ? mask(value) : value)
+      }
     }
-    // Keep offsets intact, including supplementary characters inside quotations.
-    body = body.replace(/“[^“”]*”|‘[^‘’]*’|「[^「」]*」|『[^『』]*』|《[^《》]*》|"[^"]*"/g, mask)
     yield { body, start, line }
   }
 }
 
-function mask(value: string) {
-  return '\0'.repeat(value.length)
+// Use a temporary separator for soft breaks and keep the original offsets.
+// Only complete quotations are excluded. An unfinished quote at a paragraph
+// boundary must never silence the rest of the document.
+function* quoted(block: Line[]) {
+  if (!block.length) return
+  const text = block.map(item => item.body).join('\n')
+    .replace(/“[^“”]*”|‘[^‘’]*’|「[^「」]*」|『[^『』]*』|《[^《》]*》|"[^"]*"/g, mask)
+  let offset = 0
+  for (const item of block) {
+    yield { ...item, body: text.slice(offset, offset + item.body.length) }
+    offset += item.body.length + 1
+  }
+}
+
+/** Local Markdown exclusions. No rendering or link resolution. */
+export function* prose(source: string, markdown: boolean) {
+  let block: Line[] = []
+  for (const item of lines(source, markdown)) {
+    if (block.length && (item.line !== block.at(-1)!.line + 1 ||
+        (markdown && /^\s*(?:[-+*]|\d+[.)])[ \t]+/.test(item.body)))) {
+      yield* quoted(block)
+      block = []
+    }
+    if (!block.length && !/[“‘「『《"]/.test(item.body)) yield item
+    else block.push(item)
+  }
+  yield* quoted(block)
 }

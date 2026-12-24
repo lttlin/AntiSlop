@@ -50,7 +50,16 @@ On a shared device, choose “清空草稿和撤销记录” and confirm to turn
 | 空话套话 · Vague claim | 取得了显著成效 | State a measurable change if the facts support it. |
 | 重复句式 · Repetition | 这里有猫。这里有狗。这里有一匹马。 | Consider varying repeated sentence openings. |
 
-The 11 rules use phrase lists, patterns and adjacent sentences, primarily in Simplified Chinese. Lightweight exclusions cover common Markdown headings, block quotes, code, links, front matter and inline quotations. Nested markup, multiline quotations, dialogue, rhetoric and specialist vocabulary can lead to missed or unwanted matches. Review edits in context. Each change rescans the draft.
+The 11 rules use phrase lists, patterns and adjacent sentences, primarily in Simplified Chinese. Lightweight exclusions cover common Markdown headings, block quotes, code, links and front matter. Link destinations may include one level of parentheses. Reference-style links with a definition are skipped. The checker never opens a link.
+
+Paired quotes and Chinese book-title marks can span lines within a paragraph. A blank line, heading or new Markdown list item stops an incomplete quotation from masking later text. In the example below, only the last occurrence of “又再次” is flagged.
+
+~~~text
+她念道：“白猫又再次出现。
+众所周知，这家书店在街角。”我又再次路过。
+~~~
+
+Nested markup, multi-paragraph dialogue, rhetoric and specialist vocabulary can lead to missed or unwanted matches. Review edits in context. Each change rescans the draft.
 
 ## Check drafts in a terminal
 

@@ -108,3 +108,56 @@ test('保留历史字形、中文换行和组合字符的原始切片', () => {
     assert.equal(applyEdit(text, issue), prefix + '我再次迟到。')
   }
 })
+
+test('同段跨行引语不提示，尾部正文保留行号、原文位置和换行', () => {
+  for (const marks of ['“”', '‘’', '「」', '『』', '《》', '""']) {
+    for (const newline of ['\n', '\r', '\r\n']) {
+      const block = ['🐈 她念道' + marks[0] + '又再次来了。', '众所周知，旧书店在街角。', '他又再次迟到。' + marks[1]].join(newline)
+      const source = block + '旁白又再次响起。'
+      const issues = check(source)
+      assert.equal(issues.length, 1)
+      assert.equal(issues[0].line, 3)
+      assert.equal(issues[0].from, source.lastIndexOf('又再次'))
+      assert.equal(applyEdit(source, issues[0]), block + '旁白再次响起。')
+    }
+  }
+  assert.deepEqual(check('她说：“我读完《又再次》了。\n明天又再次出发。”'), [])
+})
+
+test('未闭合引号不遮住其他段落、列表或排除块之后的正文', () => {
+  for (const split of ['\n\n', '\n  \n', '\n# 标题\n', '\n> 引文\n', '\n- ', '\n2. ']) {
+    const source = '他说：“路还很远。' + split + '他又再次走来。”'
+    assert.deepEqual(check(source).map(i => i.text), ['又再次'])
+  }
+  assert.equal(check('他说：“还要走。\n他又再次折返。').length, 1)
+})
+
+test('行内代码按反引号长度闭合，注释标记和围栏互不干扰', () => {
+  const lines = [
+    '`<!--` 他又再次回头。',
+    '```又再次``` 她又再次出发。',
+    '``例子 ` 又再次`` 他又再次回头。',
+    '<!-- ` 又再次',
+    '又再次 ` --> 她又再次出发。',
+    '~~~text', '又再次', '~~~', '她又再次出发。',
+  ]
+  const source = lines.join('\r\n')
+  const hits = check(source)
+  assert.deepEqual(hits.map(i => i.line), [1,2,3,5,9])
+  for (const hit of hits) {
+    const line = lines[hit.line - 1]
+    assert.equal(hit.from, lines.slice(0, hit.line - 1).join('\r\n').length +
+      (hit.line > 1 ? 2 : 0) + line.lastIndexOf('又再次'))
+  }
+})
+
+test('跳过有定义的引用式链接和带括号的链接，保留普通方括号中的文字', () => {
+  const text = [
+    '[又再次][NOTE] ![又再次][note] [又再次][] [又再次]',
+    '[又再次](https://example.invalid/书店_(新版)) 他又再次回来。',
+    '[note]: /正文', '[又再次]: /正文',
+  ].join('\n')
+  assert.deepEqual(check(text).map(i => [i.line, i.text]), [[2,'又再次']])
+  assert.deepEqual(check('我标注了[又再次]。').map(i => i.text), ['又再次'])
+  assert.equal(check('[又再次][note]', {markdown:false}).length, 1)
+})
