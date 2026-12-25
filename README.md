@@ -1,25 +1,20 @@
 # AntiSlop
 
-**[在线试用 ↗](https://lttlin.github.io/AntiSlop/)** · [上手示例](https://lttlin.github.io/zh/tools/antislop/) · [全部工具](https://lttlin.github.io/zh/)
-
 [English](README.en.md) · [示例文稿](examples/bookshop.md) · [MIT](LICENSE)
 
-一款在本机运行的中文写作检查器。写作时，波浪线标出可能值得再读一遍的地方。点开标注，看看为什么会提示，在哪些语境里又值得保留。
+## 这个字，要不要删？
 
-比如，“又再次”可以精简为“再次”。但回忆里连续三句“我记得”，也许正是作者想留下的节奏。AntiSlop 只提示语言现象，不推断作者身份或 AI 生成概率。
+> 我又再次走进那家书店。
+
+这里可以删掉「又」。再读一句。
+
+> 我记得门铃。我记得木梯。我记得那本没买的书。
+
+三个「我记得」，我会都留下。点开正文的波浪线，可以看到提示的理由和适合保留的语境。选好要改的几处再一起应用，读着不顺，整批撤回。文字留在本机，检查结果不用于判断作者身份。
+
+**[读一读《街角的旧书店》 ↗](https://lttlin.github.io/AntiSlop/)**
 
 ![AntiSlop 编辑器，左侧为街角的旧书店样稿，右侧为五条可展开的建议](docs/editor.png)
-
-## 启动
-
-需要 Node.js 22.18 及以上版本和 npm。推荐 Node.js 24。在仓库根目录执行
-
-```sh
-npm ci
-npm run dev
-```
-
-浏览器打开 [http://127.0.0.1:4313](http://127.0.0.1:4313)。服务仅绑定本机，端口被占用时会退出。首次安装需要联网获取依赖，写作和检查无需账号、密钥或外部服务。
 
 ## 先试一段
 
@@ -116,6 +111,17 @@ console.log(applyEdit(text, hit)) // 🐈 我再次走进书店。
 - `replacement` 为空字符串表示建议删除，缺省表示需要手动改写。`applyEdit(text, hit, edit)` 会校验目标文字。每次改写后请重新检查。
 - 用 `createReport(check(text))` 生成不含原文的报告。若已忽略部分条目，传入过滤后的检查结果。直接序列化 `check` 的结果会包含命中的文字。
 
+## 搭一个本地校对台
+
+需要 Node.js 22.18 及以上版本和 npm。推荐 Node.js 24。在仓库根目录执行
+
+```sh
+npm ci
+npm run dev
+```
+
+浏览器打开 [http://127.0.0.1:4313](http://127.0.0.1:4313)。服务仅绑定本机，端口被占用时会退出。首次安装需要联网获取依赖，写作和检查无需账号、密钥或外部服务。
+
 ## 开发与验证
 
 ```sh
@@ -132,3 +138,7 @@ npm run preview
 边写边标注的交互灵感来自 [Slop Sans](https://github.com/context-dot-dev/slopsans)。中文规则、文案和样稿均为本项目独立编写。编辑器使用 CodeMirror，图标使用 Lucide。
 
 [MIT 许可证](LICENSE) © AntiSlop contributors
+
+---
+
+[返回工具集](https://lttlin.github.io/zh/) · [图文指南](https://lttlin.github.io/zh/tools/antislop/)

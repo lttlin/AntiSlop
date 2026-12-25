@@ -1,25 +1,18 @@
 # AntiSlop
 
-**[Live demo ↗](https://lttlin.github.io/AntiSlop/)** · [Quick guide](https://lttlin.github.io/tools/antislop/) · [All tools](https://lttlin.github.io/)
-
 [中文](README.md) · [Sample draft](examples/bookshop.md) · [MIT](LICENSE)
 
-AntiSlop is a local editor for Chinese prose. Underlines appear as you type. Select a passage to see why it was flagged, a possible edit, and a reason you might keep it. The interface and rules are in Simplified Chinese.
+## Would you cut the repetition?
 
-For example, 又再次 can often be shortened to 再次. Three consecutive sentences starting with 我记得 (“I remember”) might be a deliberate refrain. You choose what to keep. The checker makes no claim about authorship or AI generation.
+**我又再次走进那家书店。** Here, 又 and 再次 both mean “again.” One can go.
+
+**我记得门铃。我记得木梯。我记得那本没买的书。** The repeated opening carries the rhythm. You might keep all three.
+
+AntiSlop marks passages in Chinese prose and explains each suggestion in Simplified Chinese. You decide which edits to accept. The rules run locally and do not estimate who wrote the draft.
+
+**[Read the bookshop draft ↗](https://lttlin.github.io/AntiSlop/)**
 
 ![The Chinese editor with the sample bookshop essay and five suggestions](docs/editor.png)
-
-## Run locally
-
-Use Node.js 22.18 or later with npm. Node.js 24 is recommended. From the repository root, run
-
-```sh
-npm ci
-npm run dev
-```
-
-Open [http://127.0.0.1:4313](http://127.0.0.1:4313). The server binds to loopback only and exits if the port is occupied. Initial installation needs access to the package registry. Writing and checking require no remote service, account, or API key.
 
 ## Try the editor
 
@@ -116,6 +109,17 @@ console.log(applyEdit(text, hit)) // 🐈 我再次走进书店。
 - An empty `replacement` means deletion. An undefined value requests a manual edit. `applyEdit(text, hit, edit)` verifies the target text. Recheck after each edit.
 - Use `createReport(check(text))` for a report without the draft. If some matches were dismissed, pass the remaining issues to `createReport`. Serializing raw `check` results includes matched text.
 
+## Run the Chinese checker locally
+
+Use Node.js 22.18 or later with npm. Node.js 24 is recommended. From the repository root, run
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [http://127.0.0.1:4313](http://127.0.0.1:4313). The server binds to loopback only and exits if the port is occupied. Initial installation needs access to the package registry. Writing and checking require no remote service, account, or API key.
+
 ## Develop and verify
 
 ```sh
@@ -132,3 +136,7 @@ To contribute a rule, add its reason, advice and exception in [rules.ts](src/eng
 [Slop Sans](https://github.com/context-dot-dev/slopsans) inspired the inline feedback. The Chinese rules, copy and examples were written independently for this project. The editor uses CodeMirror and Lucide icons.
 
 [MIT](LICENSE) © AntiSlop contributors
+
+---
+
+[Field guide](https://lttlin.github.io/tools/antislop/) · [Other projects](https://lttlin.github.io/)
