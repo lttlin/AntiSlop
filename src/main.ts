@@ -169,8 +169,18 @@ window.addEventListener('storage', event => {
   if (event.key === null || (event.key === autosaveOffKey && event.newValue)) stopSaving()
 })
 
+function dismissDraftDialogs() {
+  // During a slow import these dialogs can still target the outgoing draft.
+  dialog('edit-dialog').close()
+  byId('edit-form').onsubmit = null
+  input('value').value = ''
+  byId('context').textContent = ''
+  dialog('preferences').close()
+}
+
 function openDocument(content: string, name: string) {
   importRevision++
+  dismissDraftDialogs()
   view.dispatch(changeFile(content, name, view.state.doc.length))
   drawer(false)
   view.focus()
@@ -279,6 +289,13 @@ document.addEventListener('click', event => {
     byId(trigger.getAttribute('aria-controls')!).hidden = false
   }
 })
+// A composing shortcut can trigger a second, non-composing historyUndo or
+// historyRedo beforeinput event. Stop it before the editor or browser acts.
+byId('editor').addEventListener('keydown', event => {
+  if (event.isComposing && (event.metaKey || event.ctrlKey) && !event.altKey &&
+      /^[zy]$/i.test(event.key)) event.preventDefault()
+}, { capture: true })
+
 document.addEventListener('keydown', event => {
   if (event.isComposing) return
   const key = event.key.toLowerCase()
@@ -318,9 +335,7 @@ button('clear-draft').onclick = () => {
   const { disabled } = view.state.field(review)
   // Replacing the state also discards undo entries from earlier documents.
   view.setState(editorState({ name: '未命名.md', content: '', ignored: [], disabled }))
-  byId('edit-form').onsubmit = null
-  input('value').value = ''
-  byId('context').textContent = ''
+  dismissDraftDialogs()
   drawer(false)
   refresh()
   dialog('confirm-clear').close()
