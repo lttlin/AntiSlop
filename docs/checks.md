@@ -19,6 +19,18 @@ Run `npm run build` and `npm run preview`. Open the [preview](http://127.0.0.1:4
 | 缩到 390 × 844 / Small viewport | 底部建议面板展开后原文标注可见 / Current passage stays in view with the drawer open |
 | 检查生产页面网络与控制台 / Inspect production traffic | 只有本地静态请求，编辑没有外部请求或控制台错误 / Local assets only, no external requests or console errors |
 
+## 选区校对
+
+在独立临时 Chromium 会话中运行。脚本使用合成文稿，检查键盘入口、标注跳转、选区两端、筛选、忽略、单次撤销、选区收起与恢复、报告下载、延迟换稿、输入法以及 320 和 390 像素布局。
+
+~~~sh
+npx --yes --package @playwright/cli@0.1.27 playwright-cli --session antislop-selection open http://127.0.0.1:4313/
+npx --yes --package @playwright/cli@0.1.27 playwright-cli --session antislop-selection run-code --filename=tests/selection.js
+npx --yes --package @playwright/cli@0.1.27 playwright-cli --session antislop-selection close
+~~~
+
+手动检查时，试着反向拖选一行并进入“仅校对选区”。点选区内的波浪线，确认选区保留且对应卡片展开。改选另一行，核对范围和数量。点击没有标记的正文收起选区，批量校对和报告应暂停。点“返回全文”，焦点应回到正文。
+
 ## 批量校对与换稿 / Batch edits and draft switches
 
 分别使用两个临时 Chromium 会话。第一组用合成文稿验证选择、撤销、跨页全选、纯文本预览、输入法和报告隐私。它还会在桌面和窄屏检查勾选与悬停时的文字对比度、快速重开后的状态，以及粘贴 2 万行文稿后一次替换 4 万处再撤销的结果。第二组模拟文件延迟读入，验证旧稿的选择与操作不会落到新稿。

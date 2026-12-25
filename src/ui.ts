@@ -1,11 +1,11 @@
 import {
   ArrowUpRight, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleCheck, ClipboardList, Copy,
   Download, FilePlus2, FileText, Lightbulb, ListChecks, Maximize, Minimize, Pencil, Redo2,
-  ShieldCheck, SlidersHorizontal, Undo2, Upload, X, createElement, createIcons,
+  ShieldCheck, SlidersHorizontal, TextSelect, Undo2, Upload, X, createElement, createIcons,
 } from 'lucide'
 import { categories, type Category, type Issue, type Report } from './engine/index.ts'
 import type { EditorState } from '@codemirror/state'
-import { review } from './review.ts'
+import { review, selectionStats } from './review.ts'
 
 export const names = Object.keys(categories) as Category[]
 export const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -15,7 +15,7 @@ export const dialog = (id: string) => byId<HTMLDialogElement>(id)
 
 createIcons({ icons: { BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleCheck,
   ClipboardList, Copy, Download, FilePlus2, FileText, ListChecks, Maximize, Pencil, Redo2, ShieldCheck,
-  SlidersHorizontal, Undo2, Upload, X } })
+  SlidersHorizontal, TextSelect, Undo2, Upload, X } })
 
 export function expandIcon(full: boolean) {
   const el = button('expand')
@@ -37,6 +37,49 @@ function action(className: string, label: string, callback: () => void) {
 }
 
 export function dot() { return element('span', 'dot') }
+
+// Display the last selected column, not the first unselected one.
+export function selectionLabel(state: EditorState) {
+  const { from, to } = state.selection.main
+  if (from === to) return '未选中文字'
+  const start = state.doc.lineAt(from)
+  const last = state.doc.lineAt(to - 1)
+  const firstColumn = from - start.from + 1
+  const lastColumn = to - last.from
+  return start.number === last.number
+    ? '第 ' + start.number + ' 行 ' + firstColumn + (lastColumn === firstColumn ? '' : '–' + lastColumn) + ' 列'
+    : '第 ' + start.number + ' 行 ' + firstColumn + ' 列至 ' + last.number + ' 行 ' + lastColumn + ' 列'
+}
+
+export function selectionSummary(state: EditorState) {
+  const { direct, individual, ignored, crossing } = selectionStats(state)
+  return '可批量 ' + direct + ' · 需逐条 ' + individual + ' · 跨界跳过 ' + crossing + ' · 已忽略 ' + ignored
+}
+
+export function renderSelection(state: EditorState) {
+  const { scope } = state.field(review)
+  const selected = !state.selection.main.empty
+  const paused = !!scope && !selected
+  const show = !!scope || selected
+  byId('selection-info').hidden = !show
+  byId('stats').hidden = show
+  button('review-selection').hidden = !!scope
+  button('review-selection').disabled = !selected
+  button('review-selection').title = selected ? '只列出完整落在选区内的建议' : '先在正文中选中文字'
+  button('batch-selection').hidden = !!scope || !selected
+  button('return-full').hidden = !scope
+  byId('review-title').textContent = scope ? '选区建议' : '检查建议'
+  button('open-batch').querySelector('span')!.textContent = scope ? '选区批量' : selected ? '全文批量' : '批量校对'
+  button('open-batch').disabled = button('open-report').disabled = paused
+  if (!show) {
+    byId('selection-range').textContent = byId('selection-summary').textContent = ''
+    return
+  }
+  const { direct, individual } = selectionStats(state)
+  byId('selection-range').textContent = paused ? '选区校对已暂停' :
+    selectionLabel(state) + ' · ' + (direct + individual) + ' 条建议'
+  byId('selection-summary').textContent = paused ? '请在正文中重新选择文字' : scope ? selectionSummary(state) : ''
+}
 
 // The preview and the download share a snapshot with no draft text.
 export function showReport(
@@ -79,6 +122,7 @@ export function showReport(
     if (modal.open) return
     list.replaceChildren()
     byId('report-count').textContent = ''
+    byId('report-range').textContent = ''
     empty.textContent = ''
     more.onclick = save.onclick = null
     modal.onclose = null
@@ -155,7 +199,7 @@ function renderFilters(issues: Issue[], filter: Category | null, actions: Action
 }
 
 export function renderSuggestions(state: EditorState, actions: Actions, reveal: boolean) {
-  const { issues, active, filter, disabled, info } = state.field(review)
+  const { issues, active, filter, disabled, info, scope } = state.field(review)
   const visible = filter ? issues.filter(item => item.category === filter) : issues
   byId('count').textContent = String(visible.length)
   byId('count').ariaLabel = visible.length + ' 条建议'
@@ -164,9 +208,13 @@ export function renderSuggestions(state: EditorState, actions: Actions, reveal: 
   if (!visible.length) {
     const empty = element('div', 'empty')
     const off = names.length === disabled.length
-    empty.append(createElement(off ? SlidersHorizontal : CircleCheck), element('h2', '',
-      off ? '检查已关闭' : state.doc.length ? '暂无修改建议' : '等待输入'))
+    const paused = scope && scope.from === scope.to
+    empty.append(createElement(off ? SlidersHorizontal : paused ? TextSelect : CircleCheck), element('h2', '',
+      off ? '检查已关闭' : paused ? '请重新选择文字' : scope ? '选区内暂无建议' : state.doc.length ? '暂无修改建议' : '等待输入'))
     empty.append(element('p', '', off ? '在检查设置中选择需要启用的规则。' :
+      paused ? '也可以点“返回全文”继续校对。' :
+      scope?.crossing ? '跨界的建议已跳过。可扩大选区，完整选中相关表达。' :
+      scope ? scope.ignored ? '可在检查设置中恢复已忽略的建议。' : '可以换一段文字，或返回全文。' :
       info.ignored.length ? '已忽略 ' + info.ignored.length + ' 处，可在检查设置中恢复。' :
         '写作时，这里会显示可供斟酌的表达。'))
     list.replaceChildren(empty)

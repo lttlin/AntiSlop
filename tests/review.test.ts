@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { undo, redo, undoDepth } from '@codemirror/commands'
 import type { Transaction, TransactionSpec } from '@codemirror/state'
 import { createReport } from '../src/engine/index.ts'
-import { batchEdit, batchItems, changeFile, createState, ignore, replace, review, setDisabled, setFilter } from '../src/review.ts'
+import { batchEdit, batchItems, changeFile, createState, ignore, replace, review, selectionStats,
+  setDisabled, setFilter, setSelectionOnly } from '../src/review.ts'
 
 function setup(content: string) {
   const editor = {
@@ -202,4 +203,105 @@ test('长稿跨页替换一次撤销，报告只含固定规则信息', () => {
   assert.equal(undoDepth(e.state), 1)
   undo(e)
   assert.equal(e.state.sliceDoc(), text)
+})
+
+test('选区按完整匹配计数，跨界、忽略和逐条处理互斥，全文和分类筛选彼此独立', () => {
+  const text = '又再次，亲眼目睹。多措并举。免费赠送。又再次。'
+  const e = setup(text)
+  e.edit(ignore(e.state, e.review.issues[1]))
+  const from = 1, to = text.length - 2
+  e.edit({ selection: { anchor: from, head: to } })
+  assert.equal(e.review.issues.length, 4)
+  assert.deepEqual(selectionStats(e.state), { from, to, direct: 1, individual: 1, ignored: 1, crossing: 2 })
+  e.edit({ effects: setSelectionOnly.of(true) })
+  assert.deepEqual(e.review.issues.map(item => item.text), ['多措并举', '免费赠送'])
+  assert.deepEqual(batchItems(e.state).map(item => item.text), ['免费赠送'])
+  e.edit({ effects: setFilter.of('vague') })
+  assert.equal(batchItems(e.state).length, 0)
+  assert.equal(createReport(e.review.issues).issues.length, 2)
+  e.edit({ effects: setDisabled.of(['redundant']) })
+  assert.deepEqual(e.review.scope, { from, to, direct: 0, individual: 1, ignored: 0, crossing: 0 })
+  e.edit({ effects: [setDisabled.of([]), setSelectionOnly.of(false)] })
+  assert.equal(e.review.issues.length, 4)
+  assert.equal(undoDepth(e.state), 1)
+})
+
+test('反向选择两端精确替换，保护相邻内容、光标方向和一次撤销', () => {
+  const prefix = '🐈又再次', body = '又再次，免费赠送', suffix = '又再次。'
+  const e = setup(prefix + body + suffix)
+  const head = prefix.length, anchor = head + body.length
+  e.edit({ selection: { anchor, head }, effects: setSelectionOnly.of(true) })
+  assert.equal(e.review.scope?.crossing, 0)
+  const edit = batchEdit(e.state, new Set(batchItems(e.state).reverse()))
+  assert.ok(edit)
+  e.edit(edit)
+  assert.equal(e.state.sliceDoc(), prefix + '再次，赠送' + suffix)
+  assert.equal(e.state.selection.main.head, head)
+  assert.equal(e.state.selection.main.anchor, head + 5)
+  assert.equal(e.review.issues.length, 0)
+  assert.equal(undoDepth(e.state), 1)
+  undo(e)
+  assert.equal(e.state.sliceDoc(), prefix + body + suffix)
+  assert.equal(e.state.selection.main.anchor, anchor)
+  assert.equal(e.state.selection.main.head, head)
+  assert.equal(batchItems(e.state).length, 2)
+  redo(e)
+  assert.equal(e.state.selection.main.anchor, head + 5)
+})
+
+test('选区删空后暂停，重新选择可继续，手动改写扩展范围，撤销保留原定位', () => {
+  const text = '众所周知，我又再次回来。'
+  const e = setup(text)
+  e.edit({ selection: { anchor: 0, head: 5 }, effects: setSelectionOnly.of(true) })
+  e.edit(replace(e.state, e.review.issues[0], ''))
+  assert.ok(e.review.scope)
+  assert.ok(e.state.selection.main.empty)
+  assert.equal(e.review.issues.length, 0)
+  undo(e)
+  assert.equal(e.state.selection.main.to, 5)
+  assert.equal(e.review.issues[0].id, 'preface')
+  e.edit({ selection: { anchor: 6, head: 9 } })
+  e.edit(replace(e.state, e.review.issues[0], '🐈上周五'))
+  assert.equal(e.state.sliceDoc(), '众所周知，我🐈上周五回来。')
+  assert.equal(e.state.selection.main.to, 11)
+  undo(e)
+  assert.equal(e.state.selection.main.to, 9)
+  assert.equal(e.review.issues[0].from, 6)
+})
+
+test('换选、折叠、换稿之后旧建议失效，即使原词位置仍相同', () => {
+  const text = '甲又再次回家。乙又再次出门。'
+  const e = setup(text)
+  e.edit({ selection: { anchor: 1, head: 4 }, effects: setSelectionOnly.of(true) })
+  const stale = batchItems(e.state)
+  e.edit({ selection: { anchor: 0, head: 5 } })
+  assert.equal(batchEdit(e.state, new Set(stale)), null)
+  assert.throws(() => replace(e.state, stale[0], ''), /建议已变化/)
+  assert.throws(() => ignore(e.state, stale[0]), /建议已变化/)
+  e.edit({ selection: { anchor: 4 } })
+  assert.equal(batchItems(e.state).length, 0)
+  e.edit({ selection: { anchor: 0, head: 5 } })
+  e.edit(changeFile(text, '合成新稿.md', text.length))
+  assert.equal(e.review.scope, null)
+  assert.equal(e.review.issues.length, 2)
+  undo(e)
+  assert.equal(e.state.field(review).scope?.to, 5)
+  assert.equal(e.review.issues.length, 1)
+  assert.equal(batchEdit(e.state, new Set(stale)), null)
+})
+
+test('选区不会截断 Markdown、引语或伪造行首，报告使用原稿坐标', () => {
+  const text = ['> 又再次。', '~~~', '又再次。', '~~~', '她说：“白猫', '又再次出现。”',
+    '甲众所周知，🐈又再次。', '    又再次。', '又再次到站。'].join('\n')
+  const e = setup(text)
+  e.edit({ selection: { anchor: 2, head: text.lastIndexOf('又再次') }, effects: setSelectionOnly.of(true) })
+  const report = createReport(e.review.issues)
+  assert.equal(report.issues.length, 1)
+  assert.equal(report.issues[0].line, 7)
+  assert.equal(report.issues[0].column, 9)
+  assert.doesNotMatch(JSON.stringify(report), /白猫|🐈|又再次|replacement/)
+  for (const start of [text.indexOf('又再次。', 8), text.indexOf('又再次出现'), text.indexOf('众所周知')]) {
+    e.edit({ selection: { anchor: start, head: start + 6 } })
+    assert.deepEqual(e.review.issues, [])
+  }
 })

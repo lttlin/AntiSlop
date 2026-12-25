@@ -5,11 +5,12 @@ import { closeBatch, showBatch } from './batch.ts'
 import { categories, createReport, type Category, type Issue } from './engine/index.ts'
 import {
   batchEdit, changeFile, createState, editInfo, ignore, replace, review,
-  setActive, setDisabled, setFilter, type Draft,
+  setActive, setDisabled, setFilter, setSelectionOnly, type Draft,
 } from './review.ts'
 import { autosaveOffKey, loadDraft, markdownName, persist } from './storage.ts'
 import {
-  button, byId, dialog, dot, expandIcon, input, names, notify, openPrompt, renderSuggestions, showReport,
+  button, byId, dialog, dot, expandIcon, input, names, notify, openPrompt, renderSelection,
+  renderSuggestions, selectionLabel, showReport,
 } from './ui.ts'
 import './style.css'
 
@@ -72,8 +73,16 @@ function changed(message: string) {
   notify(message, () => undo(view))
 }
 
+function currentIssue(issue: Issue) {
+  if (view.compositionStarted) notify('请先完成输入，再处理建议')
+  else if (!view.state.field(review).issues.includes(issue)) notify('选区或文稿已变化，请重新核对')
+  else return true
+  return false
+}
+
 const actions = {
   activate(issue: Issue | null) {
+    if (issue && !currentIssue(issue)) return
     const { filter } = view.state.field(review)
     const effects = [setActive.of(issue?.from ?? null)]
     if (filter && issue && issue.category !== filter) {
@@ -88,31 +97,46 @@ const actions = {
     focusIssue()
   },
   accept(issue: Issue) {
+    if (!currentIssue(issue)) return
     view.dispatch(replace(view.state, issue, issue.replacement!))
     changed(issue.replacement ? '已替换' : '已删除')
   },
   ignore(issue: Issue) {
+    if (!currentIssue(issue)) return
     view.dispatch(ignore(view.state, issue))
     changed('已忽略这一处')
   },
   edit(issue: Issue) {
+    if (!currentIssue(issue)) return
     openPrompt('手动改写', issue.advice, '替换内容（留空即可删除）', issue.text, value => {
-      if (value === issue.text) return
+      if (value === issue.text || !currentIssue(issue)) return
       view.dispatch(replace(view.state, issue, value))
       changed(value ? '已修改' : '已删除')
     })
   },
 }
 
+function focusSuggestion() {
+  const target = sidebar.querySelector<HTMLButtonElement>('.expanded .summary') ?? button('return-full')
+  target.focus({ preventScroll: true })
+}
+
+function markedIssue(editor: EditorView, event: MouseEvent) {
+  const mark = (event.target as HTMLElement).closest<HTMLElement>('[data-offset]')
+  return mark && editor.state.field(review).issues.find(item => item.from === Number(mark.dataset.offset))
+}
+
 function refresh(update?: ViewUpdate) {
   const state = update?.state ?? view.state
   const result = state.field(review)
   const previous = update?.startState.field(review)
+  const moved = !update || !state.selection.eq(update.startState.selection)
+  if (moved || previous?.scope !== result.scope || previous?.issues !== result.issues) renderSelection(state)
+  if (moved || previous?.issues !== result.issues || previous.filter !== result.filter) closeBatch()
   if (previous === result) return
-  if (previous?.issues !== result.issues || previous.filter !== result.filter) closeBatch()
+  if (previous?.issues !== result.issues && dialog('report').open) dialog('report').close()
+  if (previous?.scope !== result.scope && dialog('edit-dialog').open) dismissDraftDialogs()
   if (update?.docChanged || result.info !== previous?.info || result.disabled !== previous.disabled) {
-    // A pending file read may finish while the report is open.
-    if (dialog('report').open) dialog('report').close()
     byId('toast').hidden = true
     if (update) queueSave()
   }
@@ -123,7 +147,14 @@ function refresh(update?: ViewUpdate) {
   button('redo').disabled = !redoDepth(state)
   const reveal = !update?.docChanged || update.transactions.some(tr =>
     tr.isUserEvent('input.replace') || tr.isUserEvent('undo') || tr.isUserEvent('redo'))
+  const restore = result.scope && byId('suggestions').contains(document.activeElement)
+  const filterIndex = [...byId('filters').children].indexOf(document.activeElement!)
   renderSuggestions(state, actions, reveal)
+  if (restore) focusSuggestion()
+  if (filterIndex >= 0) {
+    const target = byId('filters').querySelectorAll('button')[filterIndex]
+    if (!target.disabled) target.focus({ preventScroll: true })
+  }
 }
 
 function editorState(draft: Draft) {
@@ -137,10 +168,21 @@ function editorState(draft: Draft) {
     keymap.of([...historyKeymap, ...defaultKeymap]),
     EditorView.updateListener.of(refresh),
     EditorView.domEventHandlers({
+      // A plain click on a scoped underline should open the card before the
+      // browser can collapse the selection and remove the clicked mark.
+      mousedown(event, editor) {
+        if (!editor.state.field(review).scope || event.button || event.shiftKey || event.metaKey ||
+            event.ctrlKey || event.altKey || editor.compositionStarted || document.body.classList.contains('focused')) return false
+        const hit = markedIssue(editor, event)
+        if (!hit) return false
+        actions.activate(hit)
+        drawer(mobile.matches)
+        focusSuggestion()
+        return true
+      },
       click(event, editor) {
         if (!editor.state.selection.main.empty || document.body.classList.contains('focused')) return
-        const mark = (event.target as HTMLElement).closest<HTMLElement>('[data-offset]')
-        const hit = editor.state.field(review).issues.find(item => item.from === Number(mark?.dataset.offset))
+        const hit = markedIssue(editor, event)
         drawer(!!hit && mobile.matches)
         if (hit) {
           if (mobile.matches) editor.contentDOM.blur()
@@ -230,21 +272,54 @@ function downloadMarkdown() {
   downloadFile(name, content, 'text/markdown')
 }
 
-button('open-batch').onclick = () => {
+function startSelection(batch: boolean) {
+  if (view.compositionStarted) return notify('请先完成输入，再选择校对范围')
+  if (view.state.selection.main.empty) return notify('请先在正文中选择文字')
+  if (document.body.classList.contains('focused')) toggleFocus()
+  view.dispatch({ effects: [setSelectionOnly.of(true), setActive.of(view.state.selection.main.from)] })
+  if (batch) {
+    button('open-batch').focus()
+    openBatch()
+  } else {
+    drawer(mobile.matches)
+    focusSuggestion()
+    focusIssue()
+  }
+}
+
+button('review-selection').onclick = () => startSelection(false)
+button('batch-selection').onclick = () => startSelection(true)
+button('return-full').onclick = () => {
+  if (view.compositionStarted) return notify('请先完成输入，再切换校对范围')
+  const { head } = view.state.selection.main
+  view.dispatch({
+    selection: { anchor: head },
+    effects: [setSelectionOnly.of(false), setActive.of(head)],
+    scrollIntoView: true,
+  })
+  drawer(false)
+  view.focus()
+}
+
+function openBatch() {
   if (view.compositionStarted) return notify('请先完成输入，再打开批量校对')
-  showBatch(view.state, selected => {
+  const snapshot = view.state
+  showBatch(snapshot, selected => {
     if (view.compositionStarted) return notify('请先完成输入，再重新校对')
+    if (!snapshot.selection.eq(view.state.selection)) return notify('选区已变化，请重新预览')
     const edit = batchEdit(view.state, selected)
     if (!edit) return notify('文稿或建议已变化，请重新预览')
     view.dispatch(edit)
     changed('已替换 ' + selected.size + ' 处')
   })
 }
+button('open-batch').onclick = openBatch
 
 button('open-report').onclick = () => {
-  const { issues, disabled } = view.state.field(review)
+  const { issues, disabled, scope } = view.state.field(review)
+  byId('report-range').textContent = scope ? '仅选区（' + selectionLabel(view.state) + '）。' : '覆盖全文，'
   showReport(createReport(issues), disabled.length === names.length, from => {
-    const hit = view.state.field(review).issues.find(issue => issue.from === from)
+    const hit = issues.find(issue => issue.from === from)
     if (!hit) return
     actions.activate(hit)
     drawer(mobile.matches)

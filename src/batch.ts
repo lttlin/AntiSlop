@@ -1,7 +1,7 @@
 import type { EditorState } from '@codemirror/state'
 import { categories } from './engine/index.ts'
 import { batchItems, review, type BatchItem } from './review.ts'
-import { button, byId, dialog, dot, element, input, names } from './ui.ts'
+import { button, byId, dialog, dot, element, input, names, selectionLabel, selectionSummary } from './ui.ts'
 
 const pageSize = 24
 const modal = dialog('batch')
@@ -14,8 +14,9 @@ const next = button('batch-next')
 // Read a bounded context even for a single very long line. Trim at code point
 // boundaries and render Markdown as literal text, including the highlighted edit.
 function difference(state: EditorState, item: BatchItem) {
-  const left = Array.from(state.sliceDoc(Math.max(0, item.from - 32), item.from).split('\n').at(-1)!)
-  const right = Array.from(state.sliceDoc(item.to, Math.min(state.doc.length, item.to + 32)).split('\n')[0])
+  const { scope } = state.field(review)
+  const left = Array.from(state.sliceDoc(Math.max(scope?.from ?? 0, item.from - 32), item.from).split('\n').at(-1)!)
+  const right = Array.from(state.sliceDoc(item.to, Math.min(scope?.to ?? state.doc.length, item.to + 32)).split('\n')[0])
   const diff = element('span', 'batch-diff')
   const pair = element('span', 'batch-pair')
   pair.append(element('del', '', item.text), element('span', 'diff-arrow', '→'), element('ins', '', item.replacement))
@@ -30,6 +31,8 @@ function difference(state: EditorState, item: BatchItem) {
 function reset() {
   list.replaceChildren()
   byId('batch-count').textContent = ''
+  byId('batch-hint').textContent = ''
+  byId('batch-scope').textContent = ''
   all.checked = all.indeterminate = false
   apply.disabled = true
   all.onchange = null
@@ -46,19 +49,23 @@ export function closeBatch() {
 modal.onclose = () => { if (!modal.open) reset() }
 
 export function showBatch(state: EditorState, accept: (items: ReadonlySet<BatchItem>) => void) {
-  const { filter, disabled } = state.field(review)
+  const { filter, disabled, scope } = state.field(review)
   const items = batchItems(state)
   const selected = new Set<BatchItem>()
   const pages = Math.ceil(items.length / pageSize)
   let page = 0
 
-  byId('batch-scope').textContent = filter ? categories[filter] : '已启用的分类'
+  byId('batch-scope').textContent = (scope ? '选区' : '全文') + (filter ? ' · ' + categories[filter] : '')
+  byId('batch-hint').textContent = scope
+    ? selectionLabel(state) + (filter ? ' · 当前分类可替换 ' + items.length + ' 处' : '') + '\n' + selectionSummary(state)
+    : '请核对每处替换。删除和改写需逐条处理。'
   byId('batch-tools').hidden = !items.length
   byId('batch-pages').hidden = pages <= 1
   byId('batch-all-label').textContent = (pages > 1 ? '全选所有页' : '全选') + '（' + items.length + ' 处）'
   byId('batch-empty').hidden = !!items.length
   byId('batch-empty').textContent = disabled.length === names.length ? '检查已关闭，请先启用规则。'
-    : filter ? '当前分类没有可直接替换的建议。可取消筛选后再试。' : '当前没有可直接替换的建议。'
+    : filter ? '当前分类没有可直接替换的建议。可取消筛选后再试。'
+    : scope ? '选区中没有可批量替换的建议。' : '当前没有可直接替换的建议。'
   button('batch-cancel').textContent = items.length ? '取消' : '关闭'
   apply.hidden = !items.length
 

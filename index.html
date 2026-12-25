@@ -54,15 +54,24 @@
         <div id="editor"></div>
         <footer class="status">
           <span id="stats"></span>
+          <div id="selection-info" role="status" hidden>
+            <strong id="selection-range"></strong>
+            <span id="selection-summary"></span>
+          </div>
+          <div id="selection-actions">
+            <button id="review-selection" disabled aria-describedby="selection-range" title="先在正文中选中文字"><i data-lucide="text-select"></i>仅校对选区</button>
+            <button id="batch-selection" class="outline" aria-describedby="selection-range" aria-haspopup="dialog" aria-controls="batch" hidden>选区批量校对</button>
+            <button id="return-full" class="outline" hidden>返回全文</button>
+          </div>
           <span id="saved"><i data-lucide="circle-check"></i><span></span></span>
         </footer>
       </section>
 
-      <aside aria-label="检查建议" id="inspector">
+      <aside aria-labelledby="review-title" id="inspector">
         <div class="inspector-top">
           <div class="heading">
-            <h1>检查建议</h1><span id="count" aria-live="polite">0</span>
-            <button id="open-batch" aria-haspopup="dialog" aria-controls="batch" title="预览并选择要应用的替换"><i data-lucide="list-checks"></i>批量校对</button>
+            <h1 id="review-title">检查建议</h1><span id="count" aria-live="polite">0</span>
+            <button id="open-batch" aria-haspopup="dialog" aria-controls="batch" title="预览并选择要应用的替换"><i data-lucide="list-checks"></i><span>批量校对</span></button>
             <button id="open-report" aria-haspopup="dialog" aria-controls="report" title="查看校对报告（不含原文）"><i data-lucide="clipboard-list"></i>校对报告</button>
             <button class="icon" id="settings" aria-label="检查设置" title="检查设置"><i data-lucide="sliders-horizontal"></i></button>
             <button class="icon" id="toggle" aria-label="展开或收起建议" aria-expanded="false"><i data-lucide="chevron-up"></i></button>
@@ -103,7 +112,7 @@
         <span class="report-privacy"><i data-lucide="shield-check"></i>不含原文</span>
         <button class="icon close" aria-label="关闭校对报告" autofocus><i data-lucide="x"></i></button>
       </div>
-      <p id="report-scope"><strong id="report-count"></strong>已排除忽略项，侧栏筛选不影响报告。</p>
+      <p id="report-scope"><strong id="report-count"></strong><span id="report-range"></span>已排除忽略项，侧栏筛选不影响报告。</p>
       <div class="report-body">
         <ol id="report-items"></ol>
         <button id="report-more" class="more" hidden>查看更多</button>

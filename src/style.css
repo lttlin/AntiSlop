@@ -74,6 +74,7 @@ svg { flex: none; width: 18px; height: 18px; stroke-width: 1.8 }
   padding: var(--space) 0;
 }
 .paper {
+  container-type: inline-size;
   min-height: 0;
   min-width: 0;
   display: flex;
@@ -111,6 +112,35 @@ svg { flex: none; width: 18px; height: 18px; stroke-width: 1.8 }
 .menu label { justify-content: space-between }
 select { border: 1px solid var(--line); border-radius: 6px; padding: 4px; background: #fafaf8; min-width: 64px }
 .status { justify-content: space-between; flex: none; height: 46px; margin: 0 25px; border-top: 1px solid #eeeee9; color: var(--muted); font-size: 12.5px }
+.status:has(#selection-info:not([hidden])) { height: auto; min-height: 51px; padding-block: 8px; gap: 7px 12px; flex-wrap: wrap }
+#selection-info { display: grid; gap: 3px; line-height: 1.5; color: #5f6058; font-variant-numeric: tabular-nums }
+#selection-range { font-weight: 550; color: #3b3d38 }
+#selection-summary:empty { display: none }
+#selection-actions { display: flex; gap: 8px; align-items: center }
+#selection-actions button { min-height: 32px; height: auto; padding: 0 11px; font-size: 13px; white-space: nowrap; gap: 5px }
+#selection-actions .outline { color: #494a43 }
+#review-selection { transition: none }
+#review-selection svg { width: 15px; height: 15px }
+#review-selection:disabled { padding-inline: 0; color: #696a62; opacity: 1; font-size: 12.5px }
+#review-selection:enabled { background: var(--accent); color: white; font-weight: 500 }
+#review-selection:hover:enabled { background: #b23820 }
+.status:has(#selection-info:not([hidden])) #saved { margin-left: auto }
+@container (min-width: 621px) {
+  .status:has(#selection-info:not([hidden])) #selection-actions { margin-left: auto }
+}
+@container (max-width: 620px) {
+  .status:has(#selection-info:not([hidden])) { display: grid; grid-template-columns: 1fr auto; gap: 5px; font-size: 12px }
+  #selection-info { grid-column: 1 / -1 }
+  #selection-actions button { font-size: 12px; padding-inline: 8px }
+}
+@container (max-width: 360px) {
+  footer.status { margin-inline: 10px; font-size: 11.5px }
+  #stats { text-wrap: balance }
+  #saved:not(.warning) { white-space: nowrap }
+  #review-selection svg, #saved svg { display: none }
+  #selection-actions { gap: 5px }
+  #selection-actions button { padding-inline: 6px }
+}
 #saved { gap: 6px }
 #saved svg { width: 15px; color: #718a78 }
 #saved.warning, #saved.warning svg { color: var(--accent) }
@@ -138,6 +168,9 @@ select { border: 1px solid var(--line); border-radius: 6px; padding: 4px; backgr
 .title:hover .hash, .cm-focused .title .hash { opacity: 1 }
 #editor .cm-placeholder { color: #9a9b94 }
 #editor ::selection { background: #f9dccc }
+#editor .selection-scope { background: #fff0e7 }
+#editor .selection-scope::selection, #editor .selection-scope ::selection { background: transparent }
+#editor .selection-scope .issue::selection { text-decoration-color: var(--tone) }
 .opening { --tone: #ea624b; --tint: #ffe7df; --deep: #c43f28 }
 .redundant { --tone: #e3a12e; --tint: #fff2ce; --deep: #965e06 }
 .vague { --tone: #8e79d2; --tint: #eeeaff; --deep: #735bb6 }
@@ -240,7 +273,7 @@ dialog p { line-height: 1.8; color: #62635e; margin: 14px 0; font-size: 14px }
 #batch[open] { display: flex; flex-direction: column }
 #batch .dialog-heading { padding: 18px var(--inset) 0; gap: 12px }
 #batch-scope { margin-right: auto; font-size: 13px; color: #63655e }
-#batch-hint { font-size: 13px; margin: 7px var(--inset) 16px }
+#batch-hint { font-size: 13px; margin: 7px var(--inset) 16px; white-space: pre-line; text-wrap: balance }
 #batch-tools, #batch-pages, #batch-tools label, .batch-footer { display: flex; align-items: center }
 #batch-tools { justify-content: space-between; padding: 4px var(--inset); background: var(--bg); border-block: 1px solid var(--line) }
 #batch-tools label { gap: 11px; min-height: 34px; font-size: 13px }
@@ -347,7 +380,7 @@ dialog p { line-height: 1.8; color: #62635e; margin: 14px 0; font-size: 14px }
   .heading { gap: 5px }
   #batch { --inset: 16px; max-height: 92dvh }
   #batch .dialog-heading { padding-top: 12px; gap: 8px }
-  #batch-hint { margin-block: 4px 12px }
+  #batch-hint { margin-block: 4px 12px; font-size: 12.5px }
   #batch-items label { padding-block: 14px; gap: 6px 9px }
   #batch-pages { gap: 0 }
   .batch-diff { font-size: 16px; grid-column: 1 / -1 }
@@ -375,6 +408,13 @@ dialog p { line-height: 1.8; color: #62635e; margin: 14px 0; font-size: 14px }
   .actions .ink svg, .actions .outline svg, #filename svg:first-child { display: none }
   .filter { gap: 2px }
   .number { font-size: 10px }
+}
+@media (max-width: 580px) and (max-height: 640px) {
+  .heading { height: 40px }
+  .filters { margin-bottom: 6px }
+  .expanded .summary { padding-top: 10px; gap: 5px }
+  .reason, .exception { margin-top: 6px }
+  .responses { padding-block: 8px 10px }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important }
