@@ -62,6 +62,7 @@
         <div class="inspector-top">
           <div class="heading">
             <h1>检查建议</h1><span id="count" aria-live="polite">0</span>
+            <button id="open-batch" aria-haspopup="dialog" aria-controls="batch" title="预览并选择要应用的替换"><i data-lucide="list-checks"></i>批量校对</button>
             <button id="open-report" aria-haspopup="dialog" aria-controls="report" title="查看校对报告（不含原文）"><i data-lucide="clipboard-list"></i>校对报告</button>
             <button class="icon" id="settings" aria-label="检查设置" title="检查设置"><i data-lucide="sliders-horizontal"></i></button>
             <button class="icon" id="toggle" aria-label="展开或收起建议" aria-expanded="false"><i data-lucide="chevron-up"></i></button>
@@ -71,6 +72,30 @@
         <div id="suggestions"></div>
       </aside>
     </main>
+
+    <dialog id="batch" aria-labelledby="batch-title" aria-describedby="batch-scope batch-hint">
+      <div class="dialog-heading">
+        <h2 id="batch-title">批量校对</h2>
+        <span id="batch-scope"></span>
+        <button class="icon close" aria-label="关闭批量校对" autofocus><i data-lucide="x"></i></button>
+      </div>
+      <p id="batch-hint">请核对每处替换。删除和改写需逐条处理。</p>
+      <div id="batch-tools">
+        <label><input type="checkbox" id="batch-all" /><span id="batch-all-label"></span></label>
+        <div id="batch-pages">
+          <button class="icon" id="batch-prev" aria-label="上一页"><i data-lucide="chevron-left"></i></button>
+          <span id="batch-page" aria-live="polite"></span>
+          <button class="icon" id="batch-next" aria-label="下一页"><i data-lucide="chevron-right"></i></button>
+        </div>
+      </div>
+      <ul id="batch-items"></ul>
+      <p id="batch-empty" hidden></p>
+      <div class="batch-footer">
+        <span id="batch-count" role="status"></span>
+        <button class="outline close" id="batch-cancel">取消</button>
+        <button class="ink" id="batch-apply" disabled><i data-lucide="check"></i>应用所选</button>
+      </div>
+    </dialog>
 
     <dialog id="report" aria-labelledby="report-title" aria-describedby="report-scope">
       <div class="dialog-heading">

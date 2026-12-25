@@ -19,6 +19,21 @@ Run `npm run build` and `npm run preview`. Open the [preview](http://127.0.0.1:4
 | 缩到 390 × 844 / Small viewport | 底部建议面板展开后原文标注可见 / Current passage stays in view with the drawer open |
 | 检查生产页面网络与控制台 / Inspect production traffic | 只有本地静态请求，编辑没有外部请求或控制台错误 / Local assets only, no external requests or console errors |
 
+## 批量校对与换稿 / Batch edits and draft switches
+
+分别使用两个临时 Chromium 会话。第一组用合成文稿验证选择、撤销、跨页全选、纯文本预览、输入法和报告隐私。它还会在桌面和窄屏检查勾选与悬停时的文字对比度、快速重开后的状态，以及粘贴 2 万行文稿后一次替换 4 万处再撤销的结果。第二组模拟文件延迟读入，验证旧稿的选择与操作不会落到新稿。
+
+Use two fresh Chromium sessions. The first checks selection, undo, pagination, literal Markdown, composition and report privacy. It also checks text contrast on selected and hovered rows at desktop and mobile widths, rapid reopening, and a 20,000-line synthetic paste followed by 40,000 replacements and one undo. The second delays file reads and checks that pending actions cannot change a replacement draft.
+
+~~~sh
+npx --yes --package @playwright/cli@0.1.27 playwright-cli --session antislop-batch open http://127.0.0.1:4313/
+npx --yes --package @playwright/cli@0.1.27 playwright-cli --session antislop-batch run-code --filename=tests/batch.js
+npx --yes --package @playwright/cli@0.1.27 playwright-cli --session antislop-batch close
+npx --yes --package @playwright/cli@0.1.27 playwright-cli --session antislop-editing open http://127.0.0.1:4313/
+npx --yes --package @playwright/cli@0.1.27 playwright-cli --session antislop-editing run-code --filename=tests/editing.js
+npx --yes --package @playwright/cli@0.1.27 playwright-cli --session antislop-editing close
+~~~
+
 ## 报告隐私与定位 / Report privacy and navigation
 
 在全新的临时会话中运行。脚本用合成标记检查预览与实际下载，覆盖忽略、规则开关、撤销与重做、换稿、无建议、长报告和手机定位。请勿复用日常写作的浏览器配置。

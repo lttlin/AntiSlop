@@ -139,7 +139,7 @@ select { border: 1px solid var(--line); border-radius: 6px; padding: 4px; backgr
 #editor .cm-placeholder { color: #9a9b94 }
 #editor ::selection { background: #f9dccc }
 .opening { --tone: #ea624b; --tint: #ffe7df; --deep: #c43f28 }
-.redundant { --tone: #e3a12e; --tint: #fff2ce; --deep: #a46608 }
+.redundant { --tone: #e3a12e; --tint: #fff2ce; --deep: #965e06 }
 .vague { --tone: #8e79d2; --tint: #eeeaff; --deep: #735bb6 }
 .rhythm { --tone: #36a397; --tint: #daf3ee; --deep: #16776c }
 .issue {
@@ -161,12 +161,21 @@ select { border: 1px solid var(--line); border-radius: 6px; padding: 4px; backgr
 
 #inspector { min-height: 0; min-width: 0; display: flex; flex-direction: column }
 .inspector-top { padding: 6px 0 18px }
-.heading { gap: 10px }
-.heading h1 { font-size: 21px; font-weight: 650; letter-spacing: .025em }
+.heading { gap: 6px; container-type: inline-size }
+.heading h1 { font-size: 21px; font-weight: 650; letter-spacing: .025em; white-space: nowrap }
 #count { font: 600 14px/24px var(--sans); min-width: 25px; padding: 0 7px; text-align: center; border-radius: 8px; background: #e9e9e4; color: #51524e }
-#open-report { margin-left: auto; color: #595a54; font-size: 13px; padding: 7px; gap: 5px; white-space: nowrap }
-#open-report svg { width: 16px; height: 16px }
-#open-report:hover { background: #ecece7; color: var(--ink) }
+#open-batch { margin-left: auto }
+#open-batch, #open-report { color: #595a54; font-size: 13px; padding: 7px 5px; gap: 5px; white-space: nowrap }
+.heading button:not(.icon) svg { width: 16px; height: 16px }
+.heading button:not(.icon):hover { background: #ecece7; color: var(--ink) }
+@container (max-width: 370px) {
+  .heading button:not(.icon) svg { display: none }
+  #open-batch, #open-report { padding-inline: 2px }
+}
+@container (max-width: 315px) {
+  #open-report { font-size: 0; gap: 0; width: 28px }
+  #open-report svg { display: block }
+}
 #settings svg { width: 19px; height: 19px }
 #toggle { display: none }
 .filters { justify-content: space-between; margin-top: 14px; gap: 3px }
@@ -227,6 +236,34 @@ dialog::backdrop { background: #2527204a }
 .dialog-heading { justify-content: space-between }
 .dialog-heading h2 { font-size: 19px }
 dialog p { line-height: 1.8; color: #62635e; margin: 14px 0; font-size: 14px }
+#batch { width: min(640px, 94vw); padding: 0; max-height: 88dvh; --inset: 26px }
+#batch[open] { display: flex; flex-direction: column }
+#batch .dialog-heading { padding: 18px var(--inset) 0; gap: 12px }
+#batch-scope { margin-right: auto; font-size: 13px; color: #63655e }
+#batch-hint { font-size: 13px; margin: 7px var(--inset) 16px }
+#batch-tools, #batch-pages, #batch-tools label, .batch-footer { display: flex; align-items: center }
+#batch-tools { justify-content: space-between; padding: 4px var(--inset); background: var(--bg); border-block: 1px solid var(--line) }
+#batch-tools label { gap: 11px; min-height: 34px; font-size: 13px }
+#batch-all-label { text-wrap: balance }
+#batch-pages { gap: 4px; font-size: 13px; font-variant-numeric: tabular-nums }
+#batch-page { white-space: nowrap }
+#batch label, #batch input { cursor: pointer }
+#batch input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); flex: none }
+#batch-items { list-style: none; padding: 0; margin: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin }
+#batch-items li + li { border-top: 1px solid var(--line) }
+#batch-items label { display: grid; grid-template-columns: auto 1fr auto; gap: 9px 11px; padding: 17px var(--inset); align-items: center }
+#batch-items label:hover { background: #fcfcfa }
+#batch-items label:has(:checked) { background: #fff8f5 }
+.batch-position { font-size: 12.5px; font-variant-numeric: tabular-nums; color: #696a62 }
+.batch-diff { grid-column: 2 / -1; font: 17px/1.95 var(--serif); color: #51524e; white-space: pre-wrap; overflow-wrap: anywhere }
+.batch-pair { display: inline-block; max-width: 100%; text-indent: 0; line-height: 1.7 }
+.batch-diff del, .batch-diff ins { display: inline-block; max-width: 100%; padding-inline: 3px; border-radius: 4px; font-weight: 600 }
+.batch-diff del { background: #ffebe6; color: #ac3423 }
+.batch-diff ins { background: #e1f2e8; color: #216643; text-decoration: none }
+.diff-arrow { padding-inline: 6px; color: #696a62; font: 14px var(--sans) }
+#batch-empty { text-align: center; margin: 30px var(--inset) 44px }
+.batch-footer { border-top: 1px solid var(--line); padding: 16px var(--inset); gap: 10px }
+#batch-count { margin-right: auto; color: #595a54; font-size: 13px }
 #report { width: min(590px, 94vw); padding: 0; max-height: 88dvh }
 #report[open] { display: flex; flex-direction: column }
 /* Keep the document, filename and notifications out of a shared preview. */
@@ -308,7 +345,14 @@ dialog p { line-height: 1.8; color: #62635e; margin: 14px 0; font-size: 14px }
   .tools .divider { margin: 0 3px }
   .tools .icon { width: 31px }
   .heading { gap: 5px }
-  #open-report { padding-inline: 4px }
+  #batch { --inset: 16px; max-height: 92dvh }
+  #batch .dialog-heading { padding-top: 12px; gap: 8px }
+  #batch-hint { margin-block: 4px 12px }
+  #batch-items label { padding-block: 14px; gap: 6px 9px }
+  #batch-pages { gap: 0 }
+  .batch-diff { font-size: 16px; grid-column: 1 / -1 }
+  .batch-footer { gap: 6px; padding-block: 12px }
+  .batch-footer button { padding-inline: 10px; font-size: 13px }
   #report .dialog-heading { padding: 13px 12px 0 16px; gap: 10px }
   #report-scope { margin: 6px 16px 12px }
   #report-count { display: block }
@@ -322,6 +366,11 @@ dialog p { line-height: 1.8; color: #62635e; margin: 14px 0; font-size: 14px }
   .dot { width: 7px; height: 7px }
 }
 @media (max-width: 365px) {
+  #batch-tools { padding-inline: 12px }
+  #batch-tools label { gap: 7px }
+  #batch-tools label, #batch-pages { font-size: 12px }
+  #batch-pages button { width: 28px }
+  .diff-arrow { padding-inline: 4px }
   .actions { gap: 5px }
   .actions .ink svg, .actions .outline svg, #filename svg:first-child { display: none }
   .filter { gap: 2px }

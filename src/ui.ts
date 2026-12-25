@@ -1,6 +1,6 @@
 import {
-  ArrowUpRight, BookOpen, Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, ClipboardList, Copy,
-  Download, FilePlus2, FileText, Lightbulb, Maximize, Minimize, Pencil, Redo2,
+  ArrowUpRight, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleCheck, ClipboardList, Copy,
+  Download, FilePlus2, FileText, Lightbulb, ListChecks, Maximize, Minimize, Pencil, Redo2,
   ShieldCheck, SlidersHorizontal, Undo2, Upload, X, createElement, createIcons,
 } from 'lucide'
 import { categories, type Category, type Issue, type Report } from './engine/index.ts'
@@ -13,8 +13,9 @@ export const button = (id: string) => byId<HTMLButtonElement>(id)
 export const input = (id: string) => byId<HTMLInputElement>(id)
 export const dialog = (id: string) => byId<HTMLDialogElement>(id)
 
-createIcons({ icons: { BookOpen, ChevronDown, ChevronUp, CircleCheck, ClipboardList, Copy, Download, FilePlus2,
-  FileText, Maximize, Pencil, Redo2, ShieldCheck, SlidersHorizontal, Undo2, Upload, X } })
+createIcons({ icons: { BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleCheck,
+  ClipboardList, Copy, Download, FilePlus2, FileText, ListChecks, Maximize, Pencil, Redo2, ShieldCheck,
+  SlidersHorizontal, Undo2, Upload, X } })
 
 export function expandIcon(full: boolean) {
   const el = button('expand')
@@ -22,7 +23,7 @@ export function expandIcon(full: boolean) {
   el.replaceChildren(createElement(full ? Minimize : Maximize))
 }
 
-function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', label = '') {
+export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', label = '') {
   const el = document.createElement(tag)
   el.className = className
   el.textContent = label

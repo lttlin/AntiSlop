@@ -31,7 +31,7 @@ async page => {
 
   // Delay just the file read. The editor stays interactive until it resolves.
   const incoming = '又再次推开乙稿里的门。'
-  for (const action of ['rewrite', 'rename', 'settings', 'report']) {
+  for (const action of ['rewrite', 'rename', 'settings', 'report', 'batch']) {
     await newDraft('又再次移动甲稿里的椅子。')
     if (action === 'rename' || action === 'settings') await page.click('.ignore')
     await page.evaluate(text => {
@@ -51,6 +51,9 @@ async page => {
       await page.click('#filename')
       await page.click('#rename')
       await page.fill('#value', '甲稿新名')
+    } else if (action === 'batch') {
+      await page.click('#open-batch')
+      await page.check('#batch-all')
     } else {
       await page.click(action === 'settings' ? '#settings' : '#open-report')
     }
@@ -58,6 +61,10 @@ async page => {
     await page.evaluate(() => window.finishRead())
     await page.waitForFunction(() => document.querySelector('#filename span').textContent === '乙稿.md')
     check(!await page.locator('dialog[open]').count(), 'Stale dialog after import: ' + action)
+    if (action === 'batch') {
+      check(!await page.locator('#batch-items li').count(), 'Old draft left in batch preview')
+      check(await page.locator('#batch-apply').isDisabled(), 'Stale batch could still be applied')
+    }
     if (await page.locator('#edit-dialog').isVisible()) await page.click('#edit-form .ink')
     if (await page.locator('dialog[open]').count()) await page.keyboard.press('Escape')
     check(await body() === incoming, 'Rewrite leaked into new draft')

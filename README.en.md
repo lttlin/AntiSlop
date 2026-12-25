@@ -35,9 +35,19 @@ Open [http://127.0.0.1:4313](http://127.0.0.1:4313). The server binds to loopbac
 | Export Markdown, or JSON while previewing a report | ⌘ S | Ctrl S |
 | Leave focus mode | Esc | Esc |
 
+## Review changes in batches
+
+Choose **批量校对** next to 检查建议. The preview follows the sidebar category filter and includes only enabled, undismissed suggestions with a single explicit replacement. Eligible rules shorten redundant wording, double approximations and verb phrases using 进行. Review deletions, structural rewrites and suggestions that need facts individually.
+
+1. Compare the red struck-through text and the green replacement in context. The line and column identify each occurrence. Nothing is selected initially. Selections carry across pages of 24 items. 全选所有页 selects all candidates in the current scope.
+2. Choose **应用所选** to apply the checked changes together. A single undo restores the batch. Newly detected suggestions stay pending.
+3. Cancel or press Esc to discard the selection. Switching documents or changing the matches invalidates the preview. The preview contains draft excerpts and stays in this page only. Neither saved drafts nor JSON reports include preview data. Normal autosave settings apply to the edited document.
+
+Try “众所周知，我又再次出门，等了大约十分钟左右。” Select only “又再次 → 再次” and apply. The result is “众所周知，我再次出门，等了大约十分钟左右。” The opener and the unchecked approximation remain intact.
+
 ## Preview a report without the draft
 
-Select **校对报告** next to 检查建议. The preview covers the editor and lists locations, categories, reasons and general advice in source order. Select a line and column to return to that match. The report includes every enabled category and skips dismissed occurrences. Sidebar filters only affect browsing.
+Select **校对报告** next to 检查建议. The preview covers the editor and lists locations, categories, reasons and general advice in source order. Select a line and column to return to that match. The report includes every enabled category and skips dismissed occurrences. Sidebar filters do not affect reports.
 
 For example, the sample draft has five suggestions. Filtering the sidebar to 冗余表达 shows two cards but keeps all five in the report. Dismiss one match and reopen the report to see four. Undo restores five.
 

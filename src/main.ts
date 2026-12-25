@@ -1,9 +1,10 @@
 import { defaultKeymap, historyKeymap, redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
 import { EditorView, keymap, placeholder, type ViewUpdate } from '@codemirror/view'
 import sample from '../examples/bookshop.md?raw'
+import { closeBatch, showBatch } from './batch.ts'
 import { categories, createReport, type Category, type Issue } from './engine/index.ts'
 import {
-  changeFile, createState, editInfo, ignore, replace, review,
+  batchEdit, changeFile, createState, editInfo, ignore, replace, review,
   setActive, setDisabled, setFilter, type Draft,
 } from './review.ts'
 import { autosaveOffKey, loadDraft, markdownName, persist } from './storage.ts'
@@ -108,6 +109,7 @@ function refresh(update?: ViewUpdate) {
   const result = state.field(review)
   const previous = update?.startState.field(review)
   if (previous === result) return
+  if (previous?.issues !== result.issues || previous.filter !== result.filter) closeBatch()
   if (update?.docChanged || result.info !== previous?.info || result.disabled !== previous.disabled) {
     // A pending file read may finish while the report is open.
     if (dialog('report').open) dialog('report').close()
@@ -228,6 +230,17 @@ function downloadMarkdown() {
   downloadFile(name, content, 'text/markdown')
 }
 
+button('open-batch').onclick = () => {
+  if (view.compositionStarted) return notify('请先完成输入，再打开批量校对')
+  showBatch(view.state, selected => {
+    if (view.compositionStarted) return notify('请先完成输入，再重新校对')
+    const edit = batchEdit(view.state, selected)
+    if (!edit) return notify('文稿或建议已变化，请重新预览')
+    view.dispatch(edit)
+    changed('已替换 ' + selected.size + ' 处')
+  })
+}
+
 button('open-report').onclick = () => {
   const { issues, disabled } = view.state.field(review)
   showReport(createReport(issues), disabled.length === names.length, from => {
@@ -301,6 +314,7 @@ document.addEventListener('keydown', event => {
   const key = event.key.toLowerCase()
   const shortcut = (event.metaKey || event.ctrlKey) && !event.altKey && !event.defaultPrevented
   if (document.querySelector('dialog[open]')) {
+    if (shortcut && key === 's' && dialog('batch').open) event.preventDefault()
     // Saving the whole page from a report could also save the underlying draft.
     if (shortcut && key === 's' && dialog('report').open) {
       event.preventDefault()

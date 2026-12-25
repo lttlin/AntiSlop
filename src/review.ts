@@ -132,14 +132,18 @@ export function reviewExtensions(draft: Draft): Extension {
     history(),
     review.init(state => initial(state, { name, ignored }, disabled)),
     invertedEffects.of(tr => {
-      const { info, active } = tr.startState.field(review)
+      const { info, active, filter } = tr.startState.field(review)
+      const effects = []
       if (tr.effects.some(effect => effect.is(setInfo)) || (tr.docChanged && info.ignored.length)) {
-        return [setInfo.of(info), setActive.of(active?.from ?? null)]
+        effects.push(setInfo.of(info))
       }
-      if (tr.docChanged && tr.effects.some(effect => effect.is(setActive))) {
-        return [setActive.of(active?.from ?? null)]
+      if (effects.length || (tr.docChanged && tr.effects.some(effect => effect.is(setActive)))) {
+        effects.push(setActive.of(active?.from ?? null))
       }
-      return []
+      // A batch can exhaust the current filter. Restore it along with the text,
+      // without adding standalone filter clicks to the undo history.
+      if (tr.docChanged && tr.effects.some(effect => effect.is(setFilter))) effects.push(setFilter.of(filter))
+      return effects
     }),
   ]
 }
@@ -176,5 +180,41 @@ export function replace(state: EditorState, issue: Issue, insert: string) {
     effects: setActive.of(from),
     annotations: isolateHistory.of('full'),
     userEvent: 'input.replace',
+  }
+}
+
+export type BatchItem = Issue & { replacement: string }
+
+// Opt in individual rules. Deletions, open-ended edits and future rules
+// require individual review until they have a single, explicit rewrite.
+const directRules = new Set(['duplicate-meaning', 'approximation', 'light-verb'])
+
+export function batchItems(state: EditorState): BatchItem[] {
+  const { issues, filter } = state.field(review)
+  return issues.filter((item): item is BatchItem =>
+    (!filter || item.category === filter) && directRules.has(item.id) &&
+    typeof item.replacement === 'string' && !!item.replacement.trim() && item.replacement !== item.text)
+}
+
+export function batchEdit(state: EditorState, selected: ReadonlySet<BatchItem>) {
+  if (!selected.size) return null
+  // Match by identity, not text or position. Reanalysis creates fresh issues,
+  // even when another document contains identical text at identical offsets.
+  const changes = []
+  let end = 0
+  for (const item of batchItems(state)) {
+    if (!selected.has(item)) continue
+    const { from, to, text, replacement } = item
+    if (from < end || to <= from || state.sliceDoc(from, to) !== text) return null
+    changes.push({ from, to, insert: replacement })
+    end = to
+  }
+  if (changes.length !== selected.size) return null
+  // All ranges refer to the same pre-edit document, regardless of click order.
+  return {
+    changes,
+    effects: [setFilter.of(state.field(review).filter), setActive.of(changes[0].from)],
+    annotations: isolateHistory.of('full'),
+    userEvent: 'input.replace.batch',
   }
 }
