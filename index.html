@@ -70,13 +70,25 @@
       <aside aria-labelledby="review-title" id="inspector">
         <div class="inspector-top">
           <div class="heading">
-            <h1 id="review-title">检查建议</h1><span id="count" aria-live="polite">0</span>
+            <h1 id="review-title">检查建议</h1><span id="count">0</span>
             <button id="open-batch" aria-haspopup="dialog" aria-controls="batch" title="预览并选择要应用的替换"><i data-lucide="list-checks"></i><span>批量校对</span></button>
             <button id="open-report" aria-haspopup="dialog" aria-controls="report" title="查看校对报告（不含原文）"><i data-lucide="clipboard-list"></i>校对报告</button>
             <button class="icon" id="settings" aria-label="检查设置" title="检查设置"><i data-lucide="sliders-horizontal"></i></button>
             <button class="icon" id="toggle" aria-label="展开或收起建议" aria-expanded="false"><i data-lucide="chevron-up"></i></button>
           </div>
           <div class="filters" id="filters" aria-label="按类型筛选"></div>
+          <nav id="issue-nav" aria-label="逐条校对">
+            <button id="prev-issue" aria-label="上一条建议" title="上一条建议 (Shift+F8)" aria-keyshortcuts="Shift+F8" aria-controls="editor suggestions" disabled>
+              <i data-lucide="chevron-left"></i><span>上一条</span>
+            </button>
+            <button id="locate-issue" aria-label="定位当前建议" aria-describedby="issue-status" title="在正文中定位当前建议" aria-controls="editor suggestions" disabled>
+              <i data-lucide="locate"></i><span id="issue-position">0 / 0</span>
+            </button>
+            <button id="next-issue" aria-label="下一条建议" title="下一条建议 (F8)" aria-keyshortcuts="F8" aria-controls="editor suggestions" disabled>
+              <span>下一条</span><i data-lucide="chevron-right"></i>
+            </button>
+          </nav>
+          <span id="issue-status" role="status" aria-atomic="true"></span>
         </div>
         <div id="suggestions"></div>
       </aside>

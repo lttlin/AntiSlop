@@ -14,6 +14,13 @@ AntiSlop marks passages in Chinese prose and explains each suggestion in Simplif
 
 ![The Chinese editor with the sample bookshop essay and five suggestions](docs/editor.png)
 
+<details>
+<summary>View the worked example</summary>
+
+![The bookstore sample with a passage highlighted and two suggestions for redundant wording](docs/practice.png)
+
+</details>
+
 ## Try the editor
 
 1. Start with [the bookshop essay](examples/bookshop.md). Click an underline or suggestion. On a narrow screen, tap 检查建议 at the bottom. Expand 什么情况下可以保留？ to see an exception.
@@ -23,10 +30,24 @@ AntiSlop marks passages in Chinese prose and explains each suggestion in Simplif
 
 | Action | macOS | Windows / Linux |
 | --- | --- | --- |
+| Next suggestion | F8 | F8 |
+| Previous suggestion | Shift F8 | Shift F8 |
 | Undo an edit, dismissal, or file change | ⌘ Z | Ctrl Z |
 | Redo | ⌘ Shift Z | Ctrl Shift Z |
 | Export Markdown, or JSON while previewing a report | ⌘ S | Ctrl S |
-| Leave focus mode | Esc | Esc |
+| Return to the editor from a card, or leave focus mode | Esc | Esc |
+
+## Step through a long draft
+
+Use **上一条** (previous) and **下一条** (next) in the inspector. The counter shows your position among the remaining matches. Click it to reopen the current card and bring its underline into view. Line and column numbers distinguish repeated phrases. On a phone, expand the bottom panel and use the arrows beside the counter.
+
+In the bookshop sample, filter by 冗余表达. F8 takes you from 又再次 on line 5 to 进行了一次交谈 on line 11, then back to line 5. Dismiss the first match with 忽略 to leave just one. Undo restores your position. Some keyboards require Fn to send F8.
+
+- Navigation wraps within the current category and review range. Collapsing a card keeps your place. With one match left, use the counter to locate it. With none left, the controls are disabled.
+- Applying or dismissing a match moves to the next one. Finishing a category clears that filter and keeps the review range. Navigation preserves your text selection and adds no undo steps.
+- F8 and Shift F8 focus the card. Use Tab to reach its actions. Moving the caret into a marked phrase with arrow keys also reveals the card. Navigation shortcuts pause during input composition, in dialogs and menus, and in focus mode.
+
+Select a passage and choose **仅校对选区** to review only complete matches inside it, or **选区批量校对** to preview replacements directly. A collapsed selection pauses review. Select again to continue or choose **返回全文** to review the full document. Reports follow the review range. Markdown export always includes the whole document.
 
 ## Review changes in batches
 
@@ -40,7 +61,7 @@ Try “众所周知，我又再次出门，等了大约十分钟左右。” Sel
 
 ## Preview a report without the draft
 
-Select **校对报告** next to 检查建议. The preview covers the editor and lists locations, categories, reasons and general advice in source order. Select a line and column to return to that match. The report includes every enabled category and skips dismissed occurrences. Sidebar filters do not affect reports.
+Select **校对报告** next to 检查建议 or 选区建议. The preview covers the editor and lists locations, categories, reasons and general advice in source order. Select a line and column to return to that match. The report includes every enabled category in the current review range and skips dismissed occurrences. Sidebar filters and the current navigation position do not affect reports.
 
 For example, the sample draft has five suggestions. Filtering the sidebar to 冗余表达 shows two cards but keeps all five in the report. Dismiss one match and reopen the report to see four. Undo restores five.
 

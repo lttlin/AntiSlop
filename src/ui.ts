@@ -1,11 +1,12 @@
 import {
   ArrowUpRight, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleCheck, ClipboardList, Copy,
-  Download, FilePlus2, FileText, Lightbulb, ListChecks, Maximize, Minimize, Pencil, Redo2,
+  Download, FilePlus2, FileText, Lightbulb, ListChecks, Locate, Maximize, Minimize, Pencil, Redo2,
   ShieldCheck, SlidersHorizontal, TextSelect, Undo2, Upload, X, createElement, createIcons,
 } from 'lucide'
 import { categories, type Category, type Issue, type Report } from './engine/index.ts'
 import type { EditorState } from '@codemirror/state'
 import { review, selectionStats } from './review.ts'
+import { issueLocation, navigationStatus } from './navigation.ts'
 
 export const names = Object.keys(categories) as Category[]
 export const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -14,7 +15,7 @@ export const input = (id: string) => byId<HTMLInputElement>(id)
 export const dialog = (id: string) => byId<HTMLDialogElement>(id)
 
 createIcons({ icons: { BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleCheck,
-  ClipboardList, Copy, Download, FilePlus2, FileText, ListChecks, Maximize, Pencil, Redo2, ShieldCheck,
+  ClipboardList, Copy, Download, FilePlus2, FileText, ListChecks, Locate, Maximize, Pencil, Redo2, ShieldCheck,
   SlidersHorizontal, TextSelect, Undo2, Upload, X } })
 
 export function expandIcon(full: boolean) {
@@ -102,7 +103,7 @@ export function showReport(
       const row = element('li', item.category)
       const kind = element('span', 'kind', categories[item.category])
       kind.prepend(dot())
-      const position = action('report-position', '第 ' + item.line + ' 行 · 第 ' + item.column + ' 列', () => {
+      const position = action('report-position', issueLocation(item), () => {
         modal.close()
         locate(item.from)
       })
@@ -142,21 +143,24 @@ export function notify(text: string, revert?: () => void) {
 }
 
 interface Actions {
-  activate: (issue: Issue | null) => void
+  activate: (issue: Issue | null, focusCard?: boolean) => void
   filter: (category: Category | null) => void
   edit: (issue: Issue) => void
   accept: (issue: Issue) => void
   ignore: (issue: Issue) => void
 }
 
-function suggestion(issue: Issue, expanded: boolean, actions: Actions) {
+function suggestion(issue: Issue, current: boolean, expanded: boolean, actions: Actions) {
   const card = element('article', 'suggestion ' + issue.category + (expanded ? ' expanded' : ''))
-  const head = action('summary', '', () => actions.activate(expanded ? null : issue))
+  const head = action('summary', '', () => actions.activate(expanded ? null : issue, true))
+  if (current) head.setAttribute('aria-current', 'true')
   head.ariaExpanded = String(expanded)
   const kind = element('span', 'kind', categories[issue.category])
   kind.prepend(dot())
+  const meta = element('span', 'issue-meta')
+  meta.append(kind, element('span', 'issue-location', issueLocation(issue)))
   const quote = element('strong', 'phrase', issue.text)
-  head.append(kind, quote, createElement(expanded ? ChevronUp : ChevronDown))
+  head.append(meta, quote, createElement(expanded ? ChevronUp : ChevronDown))
   card.append(head)
   if (!expanded) return card
 
@@ -198,12 +202,24 @@ function renderFilters(issues: Issue[], filter: Category | null, actions: Action
   }))
 }
 
-export function renderSuggestions(state: EditorState, actions: Actions, reveal: boolean) {
-  const { issues, active, filter, disabled, info, scope } = state.field(review)
-  const visible = filter ? issues.filter(item => item.category === filter) : issues
-  byId('count').textContent = String(visible.length)
-  byId('count').ariaLabel = visible.length + ' 条建议'
-  renderFilters(issues, filter, actions)
+export function revealSuggestion() {
+  const list = byId('suggestions')
+  const card = list.querySelector<HTMLElement>('.summary[aria-current="true"]')?.parentElement
+  if (!card || !list.clientHeight) return
+  card.scrollIntoView({ block: card.offsetHeight > list.clientHeight ? 'start' : 'nearest', behavior: 'instant' })
+}
+
+export function renderSuggestions(state: EditorState, actions: Actions, rebuildFilters: boolean) {
+  const { issues, active, filter, disabled, info, scope, visible, index } = state.field(review)
+  const { position, total, message } = navigationStatus(state)
+  byId('issue-position').textContent = position
+  const status = byId('issue-status')
+  if (status.textContent !== message) status.textContent = message
+  button('prev-issue').disabled = button('next-issue').disabled = total < 2
+  button('locate-issue').disabled = !total
+  byId('count').textContent = String(total)
+  byId('count').ariaLabel = total + ' 条建议'
+  if (rebuildFilters) renderFilters(issues, filter, actions)
   const list = byId('suggestions')
   if (!visible.length) {
     const empty = element('div', 'empty')
@@ -211,6 +227,7 @@ export function renderSuggestions(state: EditorState, actions: Actions, reveal: 
     const paused = scope && scope.from === scope.to
     empty.append(createElement(off ? SlidersHorizontal : paused ? TextSelect : CircleCheck), element('h2', '',
       off ? '检查已关闭' : paused ? '请重新选择文字' : scope ? '选区内暂无建议' : state.doc.length ? '暂无修改建议' : '等待输入'))
+    empty.querySelector('h2')!.tabIndex = -1
     empty.append(element('p', '', off ? '在检查设置中选择需要启用的规则。' :
       paused ? '也可以点“返回全文”继续校对。' :
       scope?.crossing ? '跨界的建议已跳过。可扩大选区，完整选中相关表达。' :
@@ -222,19 +239,14 @@ export function renderSuggestions(state: EditorState, actions: Actions, reveal: 
   }
 
   // Only mount a window of cards for large pasted documents.
-  const index = active ? visible.indexOf(active) : 0
   const from = Math.max(0, index - 30)
   const to = Math.min(visible.length, index + 60)
-  const items = visible.slice(from, to).map(item => suggestion(item, item === active, actions))
-  if (from > 0) items.unshift(action('more', '查看之前的建议', () => actions.activate(visible[from - 1])))
-  if (to < visible.length) items.push(action('more', '查看更多建议', () => actions.activate(visible[to])))
+  const items = visible.slice(from, to).map((item, i) => suggestion(item, from + i === index, item === active, actions))
+  if (from > 0) items.unshift(action('more', '查看之前的建议', () => actions.activate(visible[from - 1], true)))
+  if (to < visible.length) items.push(action('more', '查看更多建议', () => actions.activate(visible[to], true)))
   const oldScroll = list.scrollTop
   list.replaceChildren(...items)
   list.scrollTop = oldScroll
-  if (reveal) {
-    const current = list.querySelector<HTMLElement>('.expanded')
-    current?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
-  }
 }
 
 export function openPrompt(title: string, context: string, label: string, value: string, submit: (edit: string) => void) {

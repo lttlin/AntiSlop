@@ -18,6 +18,9 @@ interface Review {
   info: DocumentInfo
   disabled: Category[]
   issues: Issue[]
+  // Ordered, filtered results. Keep the current index even when its card is collapsed.
+  visible: Issue[]
+  index: number
   matches: Issue[]
   ignored: Set<Issue>
   scope: Scope | null
@@ -91,19 +94,46 @@ function analyze(doc: string, info: DocumentInfo, disabled: Category[]) {
   return { matches, ignored, info, disabled, paragraphs, characters }
 }
 
+function issueMark(issue: Issue, current: boolean) {
+  return Decoration.mark({
+    class: 'issue ' + issue.category + (current ? ' current' : ''),
+    attributes: { 'data-offset': String(issue.from) },
+  }).range(issue.from, issue.to)
+}
+
 function decorate(issues: Issue[], active: Issue | null, scope: Scope | null) {
   const ranges: Range<Decoration>[] = []
   if (scope && scope.from < scope.to) {
     ranges.push(Decoration.mark({ class: 'selection-scope' }).range(scope.from, scope.to))
   }
-  for (const issue of issues) {
-    const mark = Decoration.mark({
-      class: 'issue ' + issue.category + (issue === active ? ' current' : ''),
-      attributes: { 'data-offset': String(issue.from) },
-    })
-    ranges.push(mark.range(issue.from, issue.to))
-  }
+  for (const issue of issues) ranges.push(issueMark(issue, issue === active))
   return Decoration.set(ranges, true)
+}
+
+// Navigation changes at most two underlines. Preserve the scope decoration
+// even if its boundaries coincide exactly with a single hit.
+function moveHighlight(old: Review, active: Issue | null) {
+  let marks = old.marks
+  if (old.active === active) return marks
+  for (const item of [old.active, active]) {
+    if (item) marks = marks.update({
+      filterFrom: item.from, filterTo: item.to,
+      filter: (from, _, value) => from !== item.from || !value.spec.attributes,
+      add: [issueMark(item, item === active)],
+    })
+  }
+  return marks
+}
+
+// Matches are sorted by start position and never overlap.
+function atOrAfter(items: Issue[], position: number) {
+  let lo = 0, hi = items.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (items[mid].from < position) lo = mid + 1
+    else hi = mid
+  }
+  return lo
 }
 
 function formatting(state: EditorState) {
@@ -133,7 +163,10 @@ function initial(state: EditorState, info: DocumentInfo, disabled: Category[]): 
   const result = analyze(state.doc.toString(), info, disabled)
   const issues = result.matches.filter(item => !result.ignored.has(item))
   const active = issues[0] ?? null
-  return { ...result, issues, scope: null, filter: null, active, formatting: formatting(state), marks: decorate(issues, active, null) }
+  return {
+    ...result, issues, visible: issues, index: active ? 0 : -1, scope: null, filter: null,
+    active, formatting: formatting(state), marks: decorate(issues, active, null),
+  }
 }
 
 // Positions point inward so inserting text right beside an ignored occurrence
@@ -156,7 +189,9 @@ function update(old: Review, tr: Transaction): Review {
   let disabled = old.disabled
   let filter = old.filter
   let scoped = !!old.scope
-  let target = old.active ? tr.changes.mapPos(old.active.from, 1) : null
+  const current = old.visible[old.index]
+  let target = current ? tr.changes.mapPos(current.from, 1) : 0
+  let collapsed = false
   let explicit = false
   for (const effect of tr.effects) {
     if (effect.is(setInfo)) info = effect.value
@@ -164,14 +199,22 @@ function update(old: Review, tr: Transaction): Review {
     if (effect.is(setFilter)) filter = effect.value
     if (effect.is(setSelectionOnly)) scoped = effect.value
     if (effect.is(setActive)) {
-      target = effect.value
+      collapsed = effect.value === null
+      target = effect.value ?? target
       explicit = true
     }
   }
   const changed = tr.docChanged || info !== old.info || disabled !== old.disabled
   const range = tr.newSelection.main
   const moved = scoped ? old.scope?.from !== range.from || old.scope.to !== range.to : !!old.scope
-  if (!changed && !moved && !explicit && filter === old.filter) return old
+  if (!changed && !moved && !explicit && filter === old.filter) {
+    // Arrow-key navigation into a marked phrase can reveal its card without
+    // changing the writing selection, moving focus or opening a mobile drawer.
+    if (scoped || !range.empty || !tr.selection || !tr.isUserEvent('select') || tr.isUserEvent('select.pointer')) return old
+    const hit = old.visible[atOrAfter(old.visible, range.head + 1) - 1]
+    if (!hit || range.head >= hit.to || hit === old.active) return old
+    target = hit.from
+  }
 
   const result = changed ? analyze(tr.newDoc.toString(), info, disabled) : old
   let { issues, scope } = old
@@ -180,12 +223,17 @@ function update(old: Review, tr: Transaction): Review {
     scope = scoped ? inSelection(result, range, issues) : null
     if (moved && !explicit) target = range.from
   }
-  if (!issues.some(item => item.category === filter)) filter = null
-  const visible = filter ? issues.filter(item => item.category === filter) : issues
-  const active = explicit && target === null ? null
-    : visible.find(item => item.from >= (target ?? 0)) ?? visible[0] ?? null
-  const marks = decorate(issues, active, scope)
-  return { ...result, issues, scope, active, filter, marks, formatting: tr.docChanged ? formatting(tr.state) : old.formatting }
+  let visible = issues === old.issues && filter === old.filter ? old.visible :
+    filter ? issues.filter(item => item.category === filter) : issues
+  if (filter && !visible.length) {
+    filter = null
+    visible = issues
+  }
+  let index = atOrAfter(visible, target)
+  if (index === visible.length) index = visible.length ? 0 : -1
+  const active = collapsed ? null : visible[index] ?? null
+  const marks = issues === old.issues ? moveHighlight(old, active) : decorate(issues, active, scope)
+  return { ...result, issues, visible, index, scope, active, filter, marks, formatting: tr.docChanged ? formatting(tr.state) : old.formatting }
 }
 
 export const review = StateField.define<Review>({
@@ -196,6 +244,15 @@ export const review = StateField.define<Review>({
     EditorView.decorations.from(field, value => value.marks),
   ],
 })
+
+// Resolve against the current editor state each time, never a cached DOM row.
+// Zero reopens and locates the current suggestion without advancing.
+export function navigateIssue(state: EditorState, direction: -1 | 0 | 1) {
+  const { visible, index } = state.field(review)
+  if (!visible.length) return null
+  const next = (index + direction + visible.length) % visible.length
+  return { effects: setActive.of(visible[next].from) }
+}
 
 export function reviewExtensions(draft: Draft): Extension {
   const { name, ignored, disabled } = draft
@@ -270,7 +327,9 @@ function applyChanges(state: EditorState, edits: { from: number, to: number, ins
   }
   return {
     changes, selection,
-    effects: [setFilter.of(filter), setActive.of(edits[0].from)],
+    // Continue after the replacement. If a manual rewrite itself triggers a
+    // suggestion, revisit it on wraparound rather than getting stuck there.
+    effects: [setFilter.of(filter), setActive.of(changes.mapPos(edits[0].to, 1))],
     annotations: isolateHistory.of('full'),
     userEvent,
   }
@@ -288,8 +347,7 @@ function direct(item: Issue): item is BatchItem {
 }
 
 export function batchItems(state: EditorState): BatchItem[] {
-  const { issues, filter } = state.field(review)
-  return issues.filter((item): item is BatchItem => (!filter || item.category === filter) && direct(item))
+  return state.field(review).visible.filter(direct)
 }
 
 export function batchEdit(state: EditorState, selected: ReadonlySet<BatchItem>) {

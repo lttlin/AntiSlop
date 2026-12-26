@@ -1,16 +1,18 @@
 import { defaultKeymap, historyKeymap, redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
+import type { TransactionSpec } from '@codemirror/state'
 import { EditorView, keymap, placeholder, type ViewUpdate } from '@codemirror/view'
 import sample from '../examples/bookshop.md?raw'
 import { closeBatch, showBatch } from './batch.ts'
 import { categories, createReport, type Category, type Issue } from './engine/index.ts'
+import { navigationShortcut } from './navigation.ts'
 import {
-  batchEdit, changeFile, createState, editInfo, ignore, replace, review,
+  batchEdit, changeFile, createState, editInfo, ignore, navigateIssue, replace, review,
   setActive, setDisabled, setFilter, setSelectionOnly, type Draft,
 } from './review.ts'
 import { autosaveOffKey, loadDraft, markdownName, persist } from './storage.ts'
 import {
   button, byId, dialog, dot, expandIcon, input, names, notify, openPrompt, renderSelection,
-  renderSuggestions, selectionLabel, showReport,
+  renderSuggestions, revealSuggestion, selectionLabel, showReport,
 } from './ui.ts'
 import './style.css'
 
@@ -26,10 +28,7 @@ let importRevision = 0
 function drawer(open: boolean) {
   sidebar.classList.toggle('open', open)
   button('toggle').ariaExpanded = String(open)
-  if (open) requestAnimationFrame(() => {
-    focusIssue()
-    sidebar.querySelector('.expanded')?.scrollIntoView({ block: 'nearest' })
-  })
+  if (open) revealAfterLayout()
 }
 
 function serialize(): Draft {
@@ -65,24 +64,45 @@ function queueSave() {
 
 function focusIssue() {
   const issue = view.state.field(review).active
-  if (issue) view.dispatch({ effects: EditorView.scrollIntoView(issue.from, { y: 'nearest', yMargin: 70 }) })
+  if (!issue) return
+  const yMargin = Math.min(70, Math.floor(view.scrollDOM.clientHeight / 4))
+  view.dispatch({ effects: EditorView.scrollIntoView(issue.from, { y: 'nearest', yMargin }) })
 }
 
-function changed(message: string) {
+// Undo can first scroll to the old writing caret. Wait for layout, but never
+// let an earlier reveal follow the user into another selection or document.
+function revealAfterLayout() {
+  const snapshot = view.state
+  requestAnimationFrame(() => {
+    if (snapshot.field(review) !== view.state.field(review) || !snapshot.selection.eq(view.state.selection) ||
+        (mobile.matches && !sidebar.classList.contains('open')) || view.compositionStarted ||
+        document.body.classList.contains('focused') || document.querySelector('dialog[open]')) return
+    focusIssue()
+    revealSuggestion()
+  })
+}
+
+function applyReview(edit: TransactionSpec, message: string, focusCard = true) {
+  const { filter } = view.state.field(review)
+  view.dispatch(edit)
+  const result = view.state.field(review)
   focusIssue()
+  if (focusCard) focusSuggestion()
+  if (filter && !result.filter && result.issues.length) message += '，已显示全部分类'
   notify(message, () => undo(view))
 }
 
-function currentIssue(issue: Issue) {
+function currentIssue(issue: Issue, requireActive = true) {
+  const result = view.state.field(review)
   if (view.compositionStarted) notify('请先完成输入，再处理建议')
-  else if (!view.state.field(review).issues.includes(issue)) notify('选区或文稿已变化，请重新核对')
+  else if (requireActive ? result.active !== issue : !result.issues.includes(issue)) notify('建议已变化，请重新核对')
   else return true
   return false
 }
 
 const actions = {
-  activate(issue: Issue | null) {
-    if (issue && !currentIssue(issue)) return
+  activate(issue: Issue | null, focusCard = false) {
+    if (issue && !currentIssue(issue, false)) return
     const { filter } = view.state.field(review)
     const effects = [setActive.of(issue?.from ?? null)]
     if (filter && issue && issue.category !== filter) {
@@ -91,6 +111,7 @@ const actions = {
       view.dispatch({ effects })
     }
     focusIssue()
+    if (focusCard) focusSuggestion()
   },
   filter(category: Category | null) {
     view.dispatch({ effects: [setFilter.of(category), setActive.of(0)] })
@@ -98,27 +119,37 @@ const actions = {
   },
   accept(issue: Issue) {
     if (!currentIssue(issue)) return
-    view.dispatch(replace(view.state, issue, issue.replacement!))
-    changed(issue.replacement ? '已替换' : '已删除')
+    applyReview(replace(view.state, issue, issue.replacement!), issue.replacement ? '已替换' : '已删除')
   },
   ignore(issue: Issue) {
     if (!currentIssue(issue)) return
-    view.dispatch(ignore(view.state, issue))
-    changed('已忽略这一处')
+    applyReview(ignore(view.state, issue), '已忽略这一处')
   },
   edit(issue: Issue) {
     if (!currentIssue(issue)) return
     openPrompt('手动改写', issue.advice, '替换内容（留空即可删除）', issue.text, value => {
       if (value === issue.text || !currentIssue(issue)) return
-      view.dispatch(replace(view.state, issue, value))
-      changed(value ? '已修改' : '已删除')
+      applyReview(replace(view.state, issue, value), value ? '已修改' : '已删除')
     })
   },
 }
 
 function focusSuggestion() {
-  const target = sidebar.querySelector<HTMLButtonElement>('.expanded .summary') ?? button('return-full')
-  target.focus({ preventScroll: true })
+  const target = sidebar.querySelector<HTMLButtonElement>('.summary[aria-current="true"]') ??
+    (button('return-full').hidden ? sidebar.querySelector<HTMLElement>('.empty h2') : button('return-full'))
+  target?.focus({ preventScroll: true })
+}
+
+function navigate(direction: -1 | 0 | 1, control?: HTMLButtonElement) {
+  if (view.compositionStarted || document.querySelector('dialog[open]') ||
+      document.body.classList.contains('focused')) return
+  const step = navigateIssue(view.state, direction)
+  if (!step) return
+  view.dispatch(step)
+  if (mobile.matches && !sidebar.classList.contains('open')) drawer(true)
+  if (control) control.focus({ preventScroll: true })
+  else focusSuggestion()
+  focusIssue()
 }
 
 function markedIssue(editor: EditorView, event: MouseEvent) {
@@ -145,12 +176,18 @@ function refresh(update?: ViewUpdate) {
   byId('stats').textContent = result.characters + ' 字　·　' + result.paragraphs + ' 段'
   button('undo').disabled = !undoDepth(state)
   button('redo').disabled = !redoDepth(state)
-  const reveal = !update?.docChanged || update.transactions.some(tr =>
-    tr.isUserEvent('input.replace') || tr.isUserEvent('undo') || tr.isUserEvent('redo'))
-  const restore = result.scope && byId('suggestions').contains(document.activeElement)
+  const history = update?.transactions.find(tr => tr.isUserEvent('undo') || tr.isUserEvent('redo'))
+  const reviewHistory = history && history.effects.some(effect => effect.is(setActive)) &&
+    !history.effects.some(effect => effect.is(setSelectionOnly))
+  const restore = byId('suggestions').contains(document.activeElement)
   const filterIndex = [...byId('filters').children].indexOf(document.activeElement!)
-  renderSuggestions(state, actions, reveal)
-  if (restore) focusSuggestion()
+  renderSuggestions(state, actions, previous?.issues !== result.issues || previous.filter !== result.filter)
+  if (!update?.docChanged || history || previous?.index !== result.index ||
+      update.transactions.some(tr => tr.isUserEvent('input.replace'))) revealSuggestion()
+  // Recover even from the empty state (the return button in selection mode).
+  // Ordinary typing and undo from the editor must keep the writer's focus.
+  if (reviewHistory && !view.hasFocus) revealAfterLayout()
+  if (restore || (reviewHistory && !view.hasFocus && !document.querySelector('dialog[open]'))) focusSuggestion()
   if (filterIndex >= 0) {
     const target = byId('filters').querySelectorAll('button')[filterIndex]
     if (!target.disabled) target.focus({ preventScroll: true })
@@ -183,11 +220,11 @@ function editorState(draft: Draft) {
       click(event, editor) {
         if (!editor.state.selection.main.empty || document.body.classList.contains('focused')) return
         const hit = markedIssue(editor, event)
-        drawer(!!hit && mobile.matches)
         if (hit) {
           if (mobile.matches) editor.contentDOM.blur()
           actions.activate(hit)
         }
+        drawer(!!hit && mobile.matches)
       },
     }),
   ])
@@ -309,11 +346,13 @@ function openBatch() {
     if (!snapshot.selection.eq(view.state.selection)) return notify('选区已变化，请重新预览')
     const edit = batchEdit(view.state, selected)
     if (!edit) return notify('文稿或建议已变化，请重新预览')
-    view.dispatch(edit)
-    changed('已替换 ' + selected.size + ' 处')
+    applyReview(edit, '已替换 ' + selected.size + ' 处', false)
   })
 }
 button('open-batch').onclick = openBatch
+button('prev-issue').onclick = () => navigate(-1, button('prev-issue'))
+button('next-issue').onclick = () => navigate(1, button('next-issue'))
+button('locate-issue').onclick = () => navigate(0)
 
 button('open-report').onclick = () => {
   const { issues, disabled, scope } = view.state.field(review)
@@ -323,6 +362,7 @@ button('open-report').onclick = () => {
     if (!hit) return
     actions.activate(hit)
     drawer(mobile.matches)
+    focusSuggestion()
   }, report => downloadFile('antislop-report.json', JSON.stringify(report) + '\n', 'application/json'))
 }
 button('export').onclick = downloadMarkdown
@@ -400,7 +440,16 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape') {
     closeMenus()
     drawer(false)
+    if (sidebar.contains(document.activeElement)) view.focus()
     if (document.body.classList.contains('focused')) toggleFocus()
+  }
+  const direction = navigationShortcut(event)
+  if (direction !== null && !view.compositionStarted && !document.body.classList.contains('focused') &&
+      !document.querySelector('.menu:not([hidden])') && !(event.target instanceof Element &&
+        event.target.closest('input, textarea, select'))) {
+    event.preventDefault()
+    navigate(direction)
+    return
   }
   if (!shortcut) return
   if (key === 's') {
@@ -458,7 +507,6 @@ button('settings').onclick = () => {
 }
 button('reset-ignored').onclick = () => {
   const { info } = view.state.field(review)
-  view.dispatch(editInfo({ ...info, ignored: [] }))
   dialog('preferences').close()
-  changed('已恢复忽略记录')
+  applyReview(editInfo({ ...info, ignored: [] }), '已恢复忽略记录', false)
 }

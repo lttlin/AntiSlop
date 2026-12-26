@@ -7,8 +7,12 @@ Run `npm run build` and `npm run preview`. Open the [preview](http://127.0.0.1:4
 | 操作 / Action | 预期 / Expected |
 | --- | --- |
 | 首次打开 / First load | 《街角的旧书店》有 5 条建议 / Five suggestions across four categories |
+| 点上一条，再按 F8 / Previous, then F8 | 序号从 1 / 5 到 5 / 5 再到 1 / 5，卡片和正文同步定位 / The card and underline wrap from line 3 to line 11 and back |
+| 收起卡片后点序号 / Collapse, then click the counter | 保留序号并重新定位，撤销记录不变 / Reopens that suggestion without changing undo history |
+| 只选第 5 至 7 行，进入选区校对 / Review lines 5–7 only | 上下条只在这两条之间切换，Esc 返回正文，再点“返回全文” / Esc returns to the editor with both matches still in scope. Choose 返回全文 to reset. |
 | 点击“又再次”波浪线 / Select the underline | 打开对应建议和例外 / The corresponding card opens and its exception can be expanded |
 | 筛选“冗余表达” / Filter redundancy | 只列两项，再次点击恢复 / Two cards appear, click again to reset |
+| 忽略筛选后的第一条，再撤销 / Dismiss first filtered match and undo | 第 11 行显示 1 / 1，撤销回第 5 行 1 / 2 / Line 11 shows 1 / 1, then undo restores 1 / 2 on line 5 |
 | 筛选时打开校对报告 / Open the report while filtering | 示例仍有 5 条，点行列返回对应标注 / All five entries remain, select a position to locate it |
 | 下载 JSON 报告 / Download JSON | 文件名固定为 `antislop-report.json`，未改动示例的内容与 `node scripts/check.ts --json examples/bookshop.md` 一致 / The unedited sample matches the CLI output |
 | 删除开头，改写一处，忽略另一处 / Delete, rewrite and dismiss | 数量逐次变化，撤销与重做顺序正确 / Counts update, undo and redo respect order |
